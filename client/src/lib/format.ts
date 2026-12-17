@@ -2,7 +2,7 @@
 export const CKB_TO_IDR = 650;
 export const fmtCkb = (v?: number) => (v === undefined ? "—" : (Math.round(v * 100) / 100).toLocaleString("en-US") + " CKB");
 export const fmtIdr = (v?: number) => (v === undefined ? "—" : "Rp " + Math.round(v).toLocaleString("id-ID"));
-export const idrOf = (ckb?: number, idr?: number) => idr ?? (ckb === undefined ? undefined : Math.round((ckb * CKB_TO_IDR) / 500) * 500);
+export const idrOf = (ckb?: number, idr?: number) => idr ?? (ckb === undefined ? undefined : Math.round(ckb * CKB_TO_IDR));
 export const fmtMm = (v?: number | null) => (v === undefined || v === null ? "—" : v.toFixed(1) + " mm");
 
 const TZ = "Asia/Jakarta";

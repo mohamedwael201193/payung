@@ -136,17 +136,19 @@ export async function resolvePolicy(id: string): Promise<{ policy: Policy; trace
 export type VerifyBundle = {
   policyId: string; status: PolicyStatus;
   serverChecks: { preimageMatchesPaymentHash: boolean | null; merkleProofValid: boolean; anchorOnChainMatchesRoot: boolean | null; oracleSignatureValid: boolean | null; fiberHubInvoiceStatus: string | null; fiberInsurerPaymentStatus: string | null };
-  preimage?: string; paymentHash: string; leaf: string; proof: MerkleStep[]; root: string; leafScheme: string; nodeScheme: string;
+  preimage?: string; paymentHash: string; hubInvoice: string | null; lockedAt: string | null; sourceUrl: string | null;
+  leaf: string; proof: MerkleStep[]; root: string; leafScheme: string; nodeScheme: string;
   anchorTx: string; anchorExplorer: string; anchorOutputIndex: number; anchorLayout: string;
   attestation: Attestation | null; howToVerify: string[]; raw: unknown;
 };
 export async function getVerify(id: string): Promise<VerifyBundle> {
   const d = await req<{ policyId: string; status: ServerStatus; checks: VerifyBundle["serverChecks"]; howToVerify: string[];
-    inputs: { preimage: string | null; paymentHash: string; merkleLeaf: string; merkleProof: MerkleStep[]; merkleRoot: string; leafScheme: string; nodeScheme: string;
+    inputs: { preimage: string | null; paymentHash: string; hubInvoice: string | null; lockedAt: string | null; sourceUrl: string | null; merkleLeaf: string; merkleProof: MerkleStep[]; merkleRoot: string; leafScheme: string; nodeScheme: string;
       anchor: { txHash: string; explorerUrl: string; outputIndex: number; cellDataHex: string | null; dataLayout: string }; attestation: Attestation | null } }>("GET", "/api/verify/" + encodeURIComponent(id));
   const i = d.inputs;
   return {
     policyId: d.policyId, status: statusOf(d.status), serverChecks: d.checks, preimage: i.preimage ?? undefined, paymentHash: i.paymentHash,
+    hubInvoice: i.hubInvoice ?? null, lockedAt: i.lockedAt ?? null, sourceUrl: i.sourceUrl ?? null,
     leaf: i.merkleLeaf, proof: i.merkleProof, root: i.merkleRoot, leafScheme: i.leafScheme, nodeScheme: i.nodeScheme,
     anchorTx: i.anchor.txHash, anchorExplorer: i.anchor.explorerUrl, anchorOutputIndex: i.anchor.outputIndex, anchorLayout: i.anchor.dataLayout,
     attestation: i.attestation, howToVerify: d.howToVerify ?? [], raw: d,

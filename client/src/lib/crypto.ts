@@ -66,7 +66,7 @@ export async function checkAnchor(t: TFn, o: { txHash: string; root: string; ora
       if (hd?.timestamp) ms = parseInt(hd.timestamp, 16);
     }
     const ref = o.lockedAt ? Date.parse(o.lockedAt) : NaN;
-    const timeOk = ms !== undefined && (isNaN(ref) || ms <= ref);
+    const timeOk = ms !== undefined && !isNaN(ref) && ms <= ref;
     const base = { block, blockTimeMs: ms, oraclePubkey: "0x" + pub, computed: "0x" + onChainRoot };
     if (!rootOk) return { ok: false, ...base, detail: t("c3RootBad") };
     if (!pubOk) return { ok: false, ...base, detail: t("c3PubBad") };
