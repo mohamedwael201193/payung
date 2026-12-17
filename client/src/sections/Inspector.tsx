@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { ExternalLink, ChevronRight } from "lucide-react";
-import type { Health } from "../lib/api";
 import { getInspector, onApiLog, type RpcEvent, type LogEntry } from "../lib/api";
 import { useData } from "../lib/data";
 import { fmtCkb, fmtDateTime } from "../lib/format";
@@ -18,42 +17,6 @@ const DISCLOSE: { item: Key; note: Key; real: boolean }[] = [
   { item: "d6i", note: "d6n", real: false },
   { item: "d7i", note: "d7n", real: false },
 ];
-const num = (v?: number | null) => (v === undefined || v === null ? "—" : (Math.round(v * 100) / 100).toLocaleString("en-US"));
-
-/** Hairline architectural figure: insurer node ↔ Fiber channel ↔ hub node. */
-function Topology({ ch, channelId, label, heldLabel }: { ch: NonNullable<Health["channel"]> | null; channelId: string | null; label: string; heldLabel: string }) {
-  const { t } = useT();
-  return (
-    <svg className="pg-topo" viewBox="0 0 400 150" role="img" aria-label={label}>
-      <g className="reg" aria-hidden><path d="M4 14V4h10M386 4h10v10M4 136v10h10M386 146h10v-10" /></g>
-      <g className="tn tn-i">
-        <rect x="8" y="34" width="112" height="80" rx="6" className="face" />
-        <rect x="8" y="34" width="112" height="80" rx="6" className="ring" />
-        <text x="64" y="55" className="lbl">{t("hlInsurer").toUpperCase()}</text>
-        <text x="64" y="86" className="val">{num(ch?.insurerLocalCkb)}</text>
-        <text x="64" y="104" className="unit">CKB {t("inspLocal")}</text>
-      </g>
-      <g className="tn tn-h">
-        <rect x="280" y="34" width="112" height="80" rx="6" className="face" />
-        <rect x="280" y="34" width="112" height="80" rx="6" className="ring" />
-        <text x="336" y="55" className="lbl">HUB</text>
-        <text x="336" y="86" className="val">{num(ch?.hubLocalCkb)}</text>
-        <text x="336" y="104" className="unit">CKB {t("inspLocal")}</text>
-      </g>
-      <g className="wire" aria-hidden>
-        <path d="M120 74H146M254 74H280" />
-        <path d="M134 68l6 6-6 6M266 68l-6 6 6 6" className="tick" />
-      </g>
-      <g className="chan">
-        <rect x="146" y="56" width="108" height="36" rx="18" className="pill" />
-        <text x="200" y="78" className="id">{channelId ? short(channelId, 3) : "—"}</text>
-        <text x="200" y="45" className="st">{ch ? ch.state.replace(/^Channel/, "").toUpperCase() : "—"}</text>
-        <g className="badge"><circle cx="250" cy="56" r="11" /><text x="250" y="60.5">{ch?.pendingTlcs ?? 0}</text></g>
-        <text x="200" y="112" className="st">{heldLabel}</text>
-      </g>
-    </svg>
-  );
-}
 const disclosureOf = (e: RpcEvent): string | undefined => {
   for (const o of [e.request, e.response]) { const d = (o as { disclosure?: unknown } | null)?.disclosure; if (typeof d === "string") return d; }
   return undefined;
@@ -152,7 +115,16 @@ export function Inspector() {
 
         <div className="pg-insp__col">
           <Brackets tone="cobalt" className="pg-panel pg-stream">
-            <h3>{t("inspStream", { n: total.toLocaleString("en-US") })}</h3>
+            <div className="pg-insp__stream-h">
+              <h3>{t("inspStream", { n: filteredEvents.length + "/" + total.toLocaleString("en-US") })}</h3>
+              <div className="pg-filter-pills" role="tablist" aria-label="Filter RPC stream">
+                {(["fiber", "all", "weather"] as const).map((f) => (
+                  <button key={f} type="button" role="tab" aria-selected={filter === f} className={"pg-fpill" + (filter === f ? " is-on" : "")} onClick={() => setFilter(f)}>
+                    {f === "fiber" ? "Fiber" : f === "all" ? "All" : "Weather"}
+                  </button>
+                ))}
+              </div>
+            </div>
             <ul>
               {shownEvents.map((e, i) => {
                 const dis = e.method === "rebalance_channel" ? (disclosureOf(e) ?? t("rebalDefault")) : undefined;

@@ -149,7 +149,7 @@ export function Landing() {
                   </div>
                   <span className="pg-matrix__rain mono">{z.rainMmH !== undefined ? z.rainMmH.toFixed(1) : "—"} mm</span>
                   <span className="pg-matrix__price mono">{fmtCkb(z.premiumCkb ?? 7)} → {fmtCkb(z.payoutCkb ?? 65)}</span>
-                  <span className="pg-matrix__tag"><SrcTag kind={z.suspended ? "refused" : "live"} label={z.suspended ? t("refused409") : undefined} /></span>
+                  <span className="pg-matrix__tag">{z.suspended ? <span className="sus">{t("suspended")}</span> : <SrcTag kind="live" />}</span>
                 </a>
               ))}
             </div>
@@ -160,7 +160,7 @@ export function Landing() {
       {/* BAND 5: Browser Proof + Post-Quantum Reserve */}
       <section id="proof" className="pg-sec">
         <ScrollReveal>
-          <div className="pg-sec__h"><p className="pg-eyebrow">03 · {t("lProof")}</p><h2>{t("lH2proof")}</h2></div>
+          <div className="pg-sec__h"><p className="pg-eyebrow">03 · {t("proof")}</p><h2>{t("lH2proof")}</h2></div>
           <div className="pg-proof-grid">
             <div className="pg-card">
               <ol className="pg-checks pg-checks--preview">
@@ -191,22 +191,17 @@ export function Landing() {
       {/* BAND 6: Real vs Disclosed Honesty */}
       <section id="truth" className="pg-sec">
         <ScrollReveal>
-          <div className="pg-sec__h"><p className="pg-eyebrow">04 · {t("lTruth")}</p><h2>{t("lH2truth")}</h2></div>
-          <div className="pg-card pg-card--wide pg-truth-2">
-            <div>
-              <span className="tag tag--real">{t("tagReal")}</span>
-              <ul><li>{t("real1")}</li><li>{t("real2")}</li><li>{t("real3")}</li><li>{t("real4")}</li></ul>
-            </div>
-            <div>
-              <span className="tag tag--disc">{t("tagDisc")}</span>
-              <ul><li>{t("disc1")}</li><li>{t("disc2")}</li><li>{t("disc3")}</li><li>{t("disc4")}</li></ul>
-            </div>
+          <div className="pg-sec__h"><p className="pg-eyebrow">04 · {t("navTruth")}</p><h2>{t("lH2truth")}</h2></div>
+          <div className="pg-card pg-card--wide pg-truth">
+            <p><b className="tag tag--real">{t("tagReal")}</b> {t("lReal")}</p>
+            <p><b className="tag tag--disc">{t("tagDisc")}</b> {t("lDisc")}</p>
+            <a href="#/app/inspector" className="pg-link">{t("lSeeList")} →</a>
           </div>
         </ScrollReveal>
       </section>
 
       <footer className="pg-foot">
-        <span>Payung · {t("footNote")}</span>
+        <Logo size={22} /><span>{t("lFoot")}</span>
         <a href="#/app/inspector">{t("navInspector")}</a>
         <a href="#/app/vault">{t("navVault")}</a>
       </footer>
