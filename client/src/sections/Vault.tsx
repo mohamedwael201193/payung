@@ -6,6 +6,7 @@ import { RECORDED, short, txUrl } from "../lib/recorded";
 import { SrcTag } from "../components/Brackets";
 import { ActionTheatre } from "../components/ActionTheatre";
 import { fmtCkb } from "../lib/format";
+import { SeamlessArt } from "../components/hairline/SeamlessArt";
 import { useT } from "../lib/i18n";
 
 const MIN_CELL = 73;
@@ -33,9 +34,12 @@ export function Vault() {
   return (
     <div className="pg-vault">
       <section className="pg-card">
-        <header className="pg-card__h"><p className="pg-eyebrow">{t("optional")}</p><h2>{t("vaH")}</h2>
-          <p>{t("vaP1")}</p>
-          <p className="pg-small">{t("vaRent", { min: MIN_CELL })}</p></header>
+        <div className="pg-card__hero-h">
+          <header className="pg-card__h"><p className="pg-eyebrow">{t("optional")}</p><h2>{t("vaH")}</h2>
+            <p>{t("vaP1")}</p>
+            <p className="pg-small">{t("vaRent", { min: MIN_CELL })}</p></header>
+          <SeamlessArt src="/art/pqc-quantum-vault.webp" alt="Post-quantum NIST SLH-DSA hash-tree vault" coord="SLH-DSA-SHA2-128S" size="sm" className="pg-vault-art" />
+        </div>
         {info?.capCkb !== undefined && (
           <dl className="pg-cap" aria-label={t("vaCapH")}>
             <div><dt>{t("vaCap")}</dt><dd>{fmtCkb(info.capCkb)}</dd></div>

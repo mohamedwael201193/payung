@@ -7,6 +7,7 @@ import { Glyph, type GlyphState } from "../components/Glyph";
 import { SrcTag } from "../components/Brackets";
 import { Stamp } from "../components/Stamp";
 import { PolicyReceipt } from "../components/Receipt";
+import { HairlineMerkleFigure } from "../components/hairline/HairlineMerkleFigure";
 import { RECORDED, short, txUrl } from "../lib/recorded";
 import { useT, type Key } from "../lib/i18n";
 
@@ -42,7 +43,7 @@ export function VerifyPanel({ id }: { id?: string }) {
 
   async function checkChain(b: VerifyBundle, pol?: Policy) {
     setRow(2, { state: "run" });
-    const r2 = await checkAnchor(t, { txHash: b.anchorTx, root: b.root, oraclePubkey: b.attestation?.oraclePubkey, outputIndex: b.anchorOutputIndex, lockedAt: pol?.lockedAt ?? pol?.createdAt });
+    const r2 = await checkAnchor(t, { txHash: b.anchorTx, root: b.root, oraclePubkey: b.attestation?.oraclePubkey, outputIndex: b.anchorOutputIndex, lockedAt: b.lockedAt ?? pol?.lockedAt ?? pol?.createdAt });
     setRow(2, { state: r2.ok ? "ok" : "no", res: r2 });
     setRow(3, { state: "run" }); await wait(220);
     if (!b.attestation) setRow(3, { state: "na", res: { ok: true, detail: t("c4Open") } });
@@ -101,7 +102,7 @@ export function VerifyPanel({ id }: { id?: string }) {
         <div className="pg-verify__pick">
           {paid && <button className={"pg-chip pg-chip--ok" + (sel === paid.id ? " is-sel" : "")} disabled={busy} onClick={() => { setSel(paid.id); run(paid.id); }}>{t("status_paid")} · {paid.id}</button>}
           {cancelled && <button className={"pg-chip pg-chip--warn" + (sel === cancelled.id ? " is-sel" : "")} disabled={busy} onClick={() => { setSel(cancelled.id); run(cancelled.id); }}>{t("status_cancelled")} · {cancelled.id}</button>}
-          <select value={sel ?? ""} onChange={(e) => setSel(e.target.value)} aria-label={t("fPolicy")}>
+          <select value={sel ?? ""} onChange={(e) => { const v = e.target.value; setSel(v); if (v) run(v); }} aria-label={t("fPolicy")}>
             <option value="" disabled>{t("anyPolicy")}</option>
             {policies.map((p) => <option key={p.id} value={p.id}>{p.id} · {p.zoneName} · {t(("status_" + p.status) as Key)}</option>)}
           </select>
@@ -109,6 +110,7 @@ export function VerifyPanel({ id }: { id?: string }) {
         </div>
         {offline && <p className="pg-note">{t("vOffline")} <button className="pg-link" onClick={runRecorded} disabled={busy}>{t("vRecordedBtn")}</button></p>}
         {errMsg && <p className="pg-warn">{t("vLoadErr", { e: errMsg })}</p>}
+        <HairlineMerkleFigure passed={okCount} proofLen={bundle?.proof.length ?? 6} block={rows[2]?.res?.block} />
         <div className="pg-verify__grid">
           <div>
             <ol className="pg-checks">

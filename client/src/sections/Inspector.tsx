@@ -6,6 +6,7 @@ import { useData } from "../lib/data";
 import { fmtCkb, fmtDateTime } from "../lib/format";
 import { RECORDED, short, txUrl } from "../lib/recorded";
 import { Brackets, SrcTag } from "../components/Brackets";
+import { HairlineChannelFigure } from "../components/hairline/HairlineChannelFigure";
 import { useT, type Key } from "../lib/i18n";
 
 const DISCLOSE: { item: Key; note: Key; real: boolean }[] = [
@@ -65,6 +66,7 @@ export function Inspector() {
   const [total, setTotal] = useState(0);
   const [err, setErr] = useState<string>();
   const [log, setLog] = useState<LogEntry[]>([]);
+  const [filter, setFilter] = useState<"fiber" | "all" | "weather">("fiber");
   useEffect(() => onApiLog(setLog), []);
   useEffect(() => {
     let alive = true;
@@ -80,7 +82,10 @@ export function Inspector() {
   const inFlight = ch ? Math.max(0, ch.capacityCkb - ch.insurerLocalCkb - ch.hubLocalCkb) : 0;
   const lqLow = !!lq && ((lq.hubLocalCkb ?? Infinity) < lq.floorCkb || (lq.insurerLocalCkb ?? Infinity) < lq.floorCkb);
   const blockTime = a?.blockTimestamp ?? health?.anchorBlockTime ?? null;
-  const firstSettle = events.slice(0, 16).findIndex((e) => e.method === "settle_invoice");
+  const isWeatherEvent = (e: RpcEvent) => e.node === "weather" || e.method.toLowerCase().includes("meteo") || e.method.toLowerCase().includes("weather");
+  const filteredEvents = events.filter((e) => filter === "all" ? true : filter === "weather" ? isWeatherEvent(e) : !isWeatherEvent(e));
+  const shownEvents = filteredEvents.slice(0, 16);
+  const firstSettle = shownEvents.findIndex((e) => e.method === "settle_invoice");
   const closeProof = health?.pqcChannelCloseProof;
   const fundUrl = health?.fundingTxHash ? (health.fundingExplorerUrl ?? txUrl(health.fundingTxHash)) : undefined;
   const pill = (label: string, hash?: string, href?: string) => hash && href
@@ -99,7 +104,7 @@ export function Inspector() {
           <Brackets className="pg-panel">
             <h3>{t("inspTopoH")}</h3>
             {!ch && <p className="pg-dim">{t("inspNoChannel")}</p>}
-            <Topology ch={ch} channelId={health?.channelId ?? null} label={t("inspTopoAria")} heldLabel={t("inspHeld", { n: ch?.pendingTlcs ?? 0 })} />
+            <HairlineChannelFigure ch={ch} channelId={health?.channelId ?? null} label={t("inspTopoAria")} heldLabel={t("inspHeld", { n: ch?.pendingTlcs ?? 0 })} localLabel={t("inspLocal")} />
             {ch && (
               <div className="pg-gauge">
                 <div className="pg-gauge__bar" role="img" aria-label={t("liqH")}>
@@ -119,8 +124,8 @@ export function Inspector() {
           <Brackets className="pg-panel">
             <h3>{t("inspNodesH")}</h3>
             <dl className="pg-kv">
-              <div><dt>{t("inspHubNode")}</dt><dd><i className={"led" + (health?.hub.rpcOk ? " on" : "")} />{health?.hub.rpcOk ? t("online") : t("offlineW")} · {t("inspPeers", { n: health?.hub.peers ?? "—" })}</dd></div>
-              <div><dt>{t("inspInsNode")}</dt><dd><i className={"led" + (health?.insurer.rpcOk ? " on" : "")} />{health?.insurer.rpcOk ? t("online") : t("offlineW")} · {t("inspPeers", { n: health?.insurer.peers ?? "—" })}</dd></div>
+              <div><dt>{t("inspHubNode")}</dt><dd><i className={"led" + (health?.hub.rpcOk ? " on" : "")} />{health?.hub.rpcOk ? t("online") : t("offlineW")} · {health?.hub.peers === 1 ? t("inspPeer1") : t("inspPeers", { n: health?.hub.peers ?? "—" })}</dd></div>
+              <div><dt>{t("inspInsNode")}</dt><dd><i className={"led" + (health?.insurer.rpcOk ? " on" : "")} />{health?.insurer.rpcOk ? t("online") : t("offlineW")} · {health?.insurer.peers === 1 ? t("inspPeer1") : t("inspPeers", { n: health?.insurer.peers ?? "—" })}</dd></div>
               <div><dt>{t("inspEngine")}</dt><dd className="mono">fnn {health?.fnnVersion ? "v" + health.fnnVersion.replace(/^v/, "") : "—"}</dd></div>
               <div><dt>{t("ancH")}</dt><dd>{a ? <>{t("ancEpoch")} #{String(a.epochId).replace(/^#/, "")} · {t("ancSlots", { n: a.slotsRemaining, t: a.slotsTotal })}</> : t("ancNone")}</dd></div>
               <div><dt>{t("liqFloorL")}</dt><dd className={lqLow ? "bad" : ""}>{fmtCkb(floor)}{lqLow ? " · " + t("liqLow") : ""}</dd></div>
@@ -149,7 +154,7 @@ export function Inspector() {
           <Brackets tone="cobalt" className="pg-panel pg-stream">
             <h3>{t("inspStream", { n: total.toLocaleString("en-US") })}</h3>
             <ul>
-              {events.slice(0, 16).map((e, i) => {
+              {shownEvents.map((e, i) => {
                 const dis = e.method === "rebalance_channel" ? (disclosureOf(e) ?? t("rebalDefault")) : undefined;
                 return (
                   <li key={e.id} className={(e.ok ? "" : "is-err") + (dis ? " is-disclosed" : "")}>
@@ -161,7 +166,7 @@ export function Inspector() {
                   </li>
                 );
               })}
-              {events.length === 0 && <li className="pg-dim">{t("inspNoCalls")}</li>}
+              {shownEvents.length === 0 && <li className="pg-dim">{t("inspNoCalls")}</li>}
             </ul>
             <h3>{t("inspBrowser")}</h3>
             <ul>

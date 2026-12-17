@@ -12,6 +12,7 @@ import { Stamp } from "../components/Stamp";
 import { fmtCkb, fmtMm, fmtRange, fmtReplayHour } from "../lib/format";
 import { short } from "../lib/recorded";
 import { Offline } from "./Offline";
+import { SeamlessArt } from "../components/hairline/SeamlessArt";
 
 const MODES: { id: WindowMode; title: Key; desc: Key; icon: typeof CloudRain; judge?: boolean; live: boolean }[] = [
   { id: "live_30m", title: "modeLive", desc: "modeLiveD", icon: Timer, live: true },
@@ -96,7 +97,8 @@ export function CoverJourney() {
   if (loaded && offline) return <Offline what={t("whatZones")} />;
   const rBody = refusal?.err?.body as { rainfallMm?: number; thresholdMm?: number } | undefined;
   const rr = meta?.refusalReplay;
-  const premium = zone?.premiumCkb ?? meta?.premiumCkb;
+  const isReplayMode = mode === "replay_monsoon" || mode === "replay_dry";
+  const premium = isReplayMode ? (meta?.premiumCkb ?? 7) : (zone?.premiumCkb ?? meta?.premiumCkb);
 
   return (
     <div className="pg-journey">
@@ -107,14 +109,17 @@ export function CoverJourney() {
       </ol>
 
       <section className="pg-card">
-        <header className="pg-card__h"><h2>{t("pickZone")}</h2><p>{t("pickZoneP")}</p></header>
+        <div className="pg-card__hero-h">
+          <header className="pg-card__h"><h2>{t("pickZone")}</h2><p>{t("pickZoneP")}</p></header>
+          <SeamlessArt src="/art/rider-instant-cover.webp" alt="Instant monsoon rider cover" coord="JAKARTA // 6 ZONES" size="sm" className="pg-cover-art" />
+        </div>
         <div className="pg-zones">
           {zones.length === 0 && <p className="pg-empty">{loaded ? t("noZones") : t("readingRain")}</p>}
           {zones.map((z) => <ZoneCard key={z.id} z={z} selected={z.id === zoneId} onSelect={() => setZoneId(z.id)} />)}
         </div>
         <p className="pg-small pg-idr">{t("idrNote")} · {t("pricingNote", { payout: meta?.payoutCkb ?? 65 })}</p>
         <div className="pg-refusal">
-          <div><strong>{t("refTitle")}</strong><span>{t("refDesc")}{rr ? " (" + fmtReplayHour(rr.hourLocal) + ", " + fmtMm(rr.rainfallMm) + ")" : ""} {t("refNoMoney")}</span></div>
+          <div><strong>{t("refTitle")}</strong><span>{t("refDesc")}{rr ? " (" + fmtReplayHour(rr.hourLocal) + ", " + fmtMm(rr.rainfallMm) + ")." : "."} {t("refNoMoney")}</span></div>
           <button className="pg-btn pg-btn--ghost" onClick={runRefusal} disabled={refusal?.busy}><CloudLightning size={16} /> {t("refBtn")}</button>
           {refusal && !refusal.busy && (refusal.err?.code === "ZONE_ALREADY_RAINING"
             ? <div className="pg-refusal__res"><Stamp text={t("refStamp")} tone="bad" sub={"409 · " + fmtMm(rBody?.rainfallMm) + " ≥ " + fmtMm(rBody?.thresholdMm)} /><p><b>{t("refExpected")}</b> {rr ? t("refAt", { when: fmtReplayHour(rr.hourLocal) }) : ""}</p></div>
@@ -179,6 +184,15 @@ export function CoverJourney() {
           <PolicyReceipt policy={policy} action={<a className="pg-btn pg-btn--primary" href={"#/app/verify/" + encodeURIComponent(policy.id)}>{t("verifyThis")} <ArrowRight size={16} /></a>} />
         </section>
       )}
+      <div className="pg-mobile-cta">
+        <div>
+          <small>{zone ? zone.name : t("pickZoneFirst")}</small>
+          <strong>{fmtCkb(premium)} → {fmtCkb(zone?.payoutCkb ?? meta?.payoutCkb)}</strong>
+        </div>
+        <button className="pg-btn pg-btn--primary pg-btn--sm" disabled={!zone || blocked || (!!action && !action.done && !action.error && !action.waiting)} onClick={buy}>
+          <ShieldCheck size={16} /> {t("lockBtn")}
+        </button>
+      </div>
     </div>
   );
 }
