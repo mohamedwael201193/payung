@@ -7,9 +7,20 @@ import { SrcTag } from "./Brackets";
 import type { Policy } from "../lib/api";
 import { useT } from "../lib/i18n";
 
-export function MonsoonSimulator({ paid }: { paid?: Policy }) {
+interface MonsoonSimulatorProps {
+  paid?: Policy;
+  scenario?: SimScenario;
+  onScenarioChange?: (s: SimScenario) => void;
+}
+
+export function MonsoonSimulator({ paid, scenario: controlled, onScenarioChange }: MonsoonSimulatorProps) {
   const { t } = useT();
-  const [scenario, setScenario] = useState<SimScenario>("monsoon");
+  const [internal, setInternal] = useState<SimScenario>("monsoon");
+  const scenario = controlled ?? internal;
+  const setScenario = (next: SimScenario) => {
+    setInternal(next);
+    onScenarioChange?.(next);
+  };
 
   const presets: { id: SimScenario; label: string; sub: string; icon: typeof CloudRain; tone: string }[] = [
     { id: "monsoon", label: "Monsoon 14.2 mm", sub: "Paid <1s", icon: CloudRain, tone: "ok" },

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ArrowRight, ShieldCheck, Lock, CloudRain, Coins, Atom, Zap } from "lucide-react";
-import { MonsoonSkyCanvas } from "../components/reactbits/MonsoonSkyCanvas";
+import { PayungCanopySky } from "../components/reactbits/PayungCanopySky";
+import type { SimScenario } from "../components/hairline/HairlineRainGauge";
 import { BlurSplitHeading } from "../components/reactbits/BlurSplitHeading";
 import { CountUpMetric } from "../components/reactbits/CountUpMetric";
 import { SpotlightCard } from "../components/reactbits/SpotlightCard";
@@ -26,6 +27,7 @@ export function Landing() {
   const { paid } = pinnedPair(policies);
   const [i, setI] = useState(0);
   const [scrolled, setScrolled] = useState(false);
+  const [simMode, setSimMode] = useState<SimScenario>("monsoon");
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 36);
@@ -60,8 +62,8 @@ export function Landing() {
       </header>
 
       {/* BAND 1: Monsoon Cobalt Sky Hero + 5-second Interactive Simulator */}
-      <section className="pg-hero-sky">
-        <MonsoonSkyCanvas />
+      <section className="pg-hero-sky" data-sky-mode={simMode}>
+        <PayungCanopySky mode={simMode} />
         <div className="pg-hero-sky__in">
           <div className="pg-hero-sky__pills">
             <span className="pg-sky-pill"><Zap size={13} /> {t("eyebrow")}</span>
@@ -75,7 +77,7 @@ export function Landing() {
           </div>
 
           <div className="pg-hero-sky__stage">
-            <MonsoonSimulator paid={paid} />
+            <MonsoonSimulator paid={paid} scenario={simMode} onScenarioChange={setSimMode} />
           </div>
         </div>
         <div className="pg-hero-sky__mist" aria-hidden />

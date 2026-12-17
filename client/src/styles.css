@@ -749,7 +749,10 @@ body {
   max-width: 22ch;
   color: #FFFFFF;
 }
-.pg-hero-sky__h1 em { font-style: normal; color: #BFDBFE; }
+.pg-hero-sky__h1 { text-shadow: 0 2px 24px rgba(5, 18, 52, 0.42); }
+.pg-hero-sky__h1 em { font-style: normal; color: #BAE6FD; }
+/* PayungCanopySky legibility lock */
+.pg-hero-sky__sub { text-shadow: 0 1px 14px rgba(5, 18, 52, 0.35); }
 .pg-hero-sky__sub {
   max-width: 60ch;
   margin: 0 auto 26px;
