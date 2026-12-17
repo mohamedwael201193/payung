@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { motion } from "motion/react";
 
 interface Props {
@@ -42,7 +42,8 @@ export function BlurSplitHeading({ text, accent, as = "h1", className = "" }: Pr
             {w}
           </motion.span>
         </span>
-      ))}
+      )).reduce<React.ReactNode[]>((acc, el, i) => (i === 0 ? [el] : [...acc, " ", el]), [])}
+      {accentWords.length > 0 ? " " : null}
       {accentWords.map((w, idx) => (
         <span key={"a-" + idx} className="rb-word-mask">
           <motion.em
@@ -54,7 +55,7 @@ export function BlurSplitHeading({ text, accent, as = "h1", className = "" }: Pr
             {w}
           </motion.em>
         </span>
-      ))}
+      )).reduce<React.ReactNode[]>((acc, el, i) => (i === 0 ? [el] : [...acc, " ", el]), [])}
     </Tag>
   );
 }

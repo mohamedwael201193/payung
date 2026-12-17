@@ -11,7 +11,7 @@ export function HairlineRainGauge({ scenario }: { scenario: SimScenario }) {
   const tone = isMonsoon ? "ok" : isDry ? "dry" : "bad";
 
   return (
-    <svg className={"hl-fig hl-gauge is-" + tone} viewBox="0 0 460 184" role="img" aria-label={"Rain gauge and Fiber hold-invoice simulation: " + scenario}>
+    <svg className={"hl-fig hl-gauge is-" + tone} viewBox="0 0 460 184" role="img" aria-label={"Rain gauge and Fiber hold-invoice flow: " + scenario}>
       {/* Registration crosshairs & coordinate header */}
       <g className="hl-stroke-muted">
         <path d="M8 16V8H16M444 8H452V16M8 168V176H16M444 176H452V168" />

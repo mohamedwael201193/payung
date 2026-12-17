@@ -5,7 +5,7 @@ export const txUrl = (h: string) => EXPLORER + "/transaction/" + h;
 export const RECORDED = {
   at: "18 Dec 2026, 03:36 WIB",
   fiberVersion: "v0.11.0-rc2",
-  channelFundingTx: "0x043f1111c3692cccd38dc147ff04845ee5bd5bf3620e2a9b8bad9fc2083cc848",
+  channelFundingTx: "0x7842db5c0954e9ec68c7c96595cbd78b9693c247b5269448c019421d5615c6e1",
   oracleAnchorTx: "0x786a79351c25f8efc0df043b11a46dab638fdba757c7497d27d2c5229b452115",
   oracleEpoch: 1,
   oracleLeaves: 64,

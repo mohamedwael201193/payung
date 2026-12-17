@@ -36,16 +36,16 @@ export function MonsoonSimulator({ paid, scenario: controlled, onScenarioChange 
       : "Zone is already above 2.0 mm -> Server returns HTTP 409 before any hold invoice is created.";
 
   return (
-    <div className="pg-sim" aria-label="Interactive 5-second rain-to-payout simulator">
+    <div className="pg-sim" aria-label="Interactive Fiber hold-invoice preview">
       <div className="pg-sim__bar">
         <div className="pg-sim__dots" aria-hidden><i /><i /><i /></div>
-        <span className="pg-sim__title mono">PAYUNG // INTERACTIVE HOLD-LOCK SIMULATOR</span>
+        <span className="pg-sim__title mono">PAYUNG // LIVE HOLD-INVOICE PREVIEW</span>
         <div className="pg-sim__tag">
           {paid ? (paid.isReplay ? <SrcTag kind="replay" label={t(paid.mode === "replay_dry" ? "replayDryTag" : "replayMonsoonTag")} /> : <SrcTag kind="live" />) : <SrcTag kind="recorded" />}
         </div>
       </div>
 
-      <div className="pg-sim__tabs" role="tablist" aria-label="Simulation scenarios">
+      <div className="pg-sim__tabs" role="tablist" aria-label="Settlement scenarios">
         {presets.map((p) => {
           const Icon = p.icon;
           const active = scenario === p.id;
