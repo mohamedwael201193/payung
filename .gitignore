@@ -19,3 +19,4 @@ dist/
 .vercel/
 qa/shots/
 .DS_Store
+run-tunnel.sh
