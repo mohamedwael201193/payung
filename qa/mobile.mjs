@@ -1,0 +1,11 @@
+import { chromium } from "playwright-core";
+const b = await chromium.launch({ executablePath: "/usr/bin/google-chrome", args: ["--no-sandbox"] });
+const p = await b.newPage({ viewport: { width: 1440, height: 900 } });
+await p.goto("http://127.0.0.1:5173/", { waitUntil: "networkidle" }); await p.waitForTimeout(3500);
+await p.screenshot({ path: "shots/hero2-1440.png" });
+const m = await b.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+await m.goto("http://127.0.0.1:5173/", { waitUntil: "networkidle" }); await m.waitForTimeout(3000);
+await m.screenshot({ path: "shots/hero2-390.png" });
+await m.goto("http://127.0.0.1:5173/#/app", { waitUntil: "networkidle" }); await m.waitForTimeout(2500);
+await m.screenshot({ path: "shots/app2-390.png" });
+await b.close();
