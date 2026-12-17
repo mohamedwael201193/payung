@@ -40,7 +40,7 @@ export function BlurSplitHeading({ text, accent, as = "h1", className = "" }: Pr
             transition={{ duration: 0.52, delay: idx * 0.04, ease: [0.16, 1, 0.3, 1] }}
           >
             {w}
-          </motion.span>{" "}
+          </motion.span>
         </span>
       ))}
       {accentWords.map((w, idx) => (
@@ -52,7 +52,7 @@ export function BlurSplitHeading({ text, accent, as = "h1", className = "" }: Pr
             transition={{ duration: 0.54, delay: (words.length + idx) * 0.045, ease: [0.16, 1, 0.3, 1] }}
           >
             {w}
-          </motion.em>{" "}
+          </motion.em>
         </span>
       ))}
     </Tag>

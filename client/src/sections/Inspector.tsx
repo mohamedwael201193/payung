@@ -45,7 +45,7 @@ export function Inspector() {
   const inFlight = ch ? Math.max(0, ch.capacityCkb - ch.insurerLocalCkb - ch.hubLocalCkb) : 0;
   const lqLow = !!lq && ((lq.hubLocalCkb ?? Infinity) < lq.floorCkb || (lq.insurerLocalCkb ?? Infinity) < lq.floorCkb);
   const blockTime = a?.blockTimestamp ?? health?.anchorBlockTime ?? null;
-  const isWeatherEvent = (e: RpcEvent) => e.node === "weather" || e.method.toLowerCase().includes("meteo") || e.method.toLowerCase().includes("weather");
+  const isWeatherEvent = (e: RpcEvent) => e.node.toLowerCase().includes("meteo") || e.node === "weather" || e.method === "forecast" || e.method === "archive";
   const filteredEvents = events.filter((e) => filter === "all" ? true : filter === "weather" ? isWeatherEvent(e) : !isWeatherEvent(e));
   const shownEvents = filteredEvents.slice(0, 16);
   const firstSettle = shownEvents.findIndex((e) => e.method === "settle_invoice");
