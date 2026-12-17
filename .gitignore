@@ -1,0 +1,21 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Runtime data, SQLite databases, and generated keys
+server/data/
+*.db
+*.db-wal
+*.db-shm
+
+# Dependencies & build artifacts
+node_modules/
+dist/
+*.tsbuildinfo
+*.log
+
+# Tooling & local QA artifacts
+.vercel/
+qa/shots/
+.DS_Store
