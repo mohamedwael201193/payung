@@ -1456,11 +1456,12 @@ body {
   margin-top: 12px;
 }
 .hl-dual__links a {
+  min-width: 0;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 8px 10px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 9px 11px;
   border-radius: 8px;
   border: 1px solid #E4E4E8;
   background: #F8FAFC;
@@ -1468,6 +1469,13 @@ body {
   font-size: 11px;
   color: #0E1219;
   transition: border-color 0.16s, background 0.16s;
+}
+.hl-dual__links a > div {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
 }
 .hl-dual__links a:hover { border-color: #2563EB; background: #EFF6FF; }
 .hl-dual__links a span { font-family: var(--sans); font-weight: 600; color: #475066; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

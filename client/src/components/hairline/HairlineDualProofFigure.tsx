@@ -140,7 +140,7 @@ export function HairlineDualProofFigure() {
         {/* Shared CKB L1 Testnet Settlement Bus */}
         <rect x="24" y="254" width="592" height="40" rx="8" fill="#0E1219" />
         <circle cx="44" cy="274" r="4" fill="#34D399" />
-        <text x="58" y="278" className="hl-mono-xs" fill="#FFFFFF">
+        <text x="58" y="278" className="hl-mono-xs" style={{ fill: "#F1F5F9" }}>
           NERVOS CKB L1 TESTNET · RISC-V CELL MODEL · VERIFIABLE IN BROWSER WITHOUT OUR SERVER
         </text>
       </svg>
@@ -149,18 +149,15 @@ export function HairlineDualProofFigure() {
       <div className="hl-dual__links mono">
         <a href={txUrl(RECORDED.oracleAnchorTx)} target="_blank" rel="noreferrer">
           <span>{isId ? "Jangkar Merkle L1" : "Oracle Merkle Anchor"}</span>
-          <code>{short(RECORDED.oracleAnchorTx, 5)}</code>
-          <ExternalLink size={12} />
+          <div><code>{short(RECORDED.oracleAnchorTx, 4)}</code><ExternalLink size={11} /></div>
         </a>
         <a href={txUrl(RECORDED.sphincs.sweepTx)} target="_blank" rel="noreferrer">
           <span>{isId ? "Sweep Vault SPHINCS+" : "SPHINCS+ Vault Sweep"}</span>
-          <code>{short(RECORDED.sphincs.sweepTx, 5)}</code>
-          <ExternalLink size={12} />
+          <div><code>{short(RECORDED.sphincs.sweepTx, 4)}</code><ExternalLink size={11} /></div>
         </a>
         <a href={txUrl(RECORDED.sphincs.closeTx)} target="_blank" rel="noreferrer">
           <span>{isId ? "Tutup Kanal → SPHINCS+" : "Fiber Close → SPHINCS+"}</span>
-          <code>{short(RECORDED.sphincs.closeTx, 5)}</code>
-          <ExternalLink size={12} />
+          <div><code>{short(RECORDED.sphincs.closeTx, 4)}</code><ExternalLink size={11} /></div>
         </a>
       </div>
     </div>

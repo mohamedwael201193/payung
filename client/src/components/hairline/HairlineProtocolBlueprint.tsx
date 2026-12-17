@@ -410,7 +410,12 @@ export function HairlineProtocolBlueprint({
             onClick={() => onSelect(s.id)}
           >
             <span className="mono">{s.code}</span>
-            <strong>{isId ? s.titleId.split(" ").slice(0, 3).join(" ") : s.titleEn.split(" ").slice(0, 3).join(" ")}</strong>
+            <strong>{
+              s.id === 0 ? (isId ? "Pra-Komitmen L1" : "Pre-Commit L1") :
+              s.id === 1 ? (isId ? "Kunci 65 CKB" : "Lock 65 CKB") :
+              s.id === 2 ? (isId ? "Oracle Cuaca" : "Weather Oracle") :
+              (isId ? "Cairkan / Batal" : "Settle / Cancel")
+            }</strong>
           </button>
         ))}
       </div>
