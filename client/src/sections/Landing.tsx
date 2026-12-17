@@ -1,17 +1,23 @@
 import { useEffect, useState } from "react";
-import { ArrowRight, ShieldCheck, Lock, CloudRain, Coins, Atom, Zap } from "lucide-react";
+import { ArrowRight, ShieldCheck, Atom, Zap, Terminal, CheckCircle2 } from "lucide-react";
 import { PayungCanopySky } from "../components/reactbits/PayungCanopySky";
+import { PayungFooterHorizon } from "../components/reactbits/PayungFooterHorizon";
 import type { SimScenario } from "../components/hairline/HairlineRainGauge";
 import { BlurSplitHeading } from "../components/reactbits/BlurSplitHeading";
 import { CountUpMetric } from "../components/reactbits/CountUpMetric";
-import { SpotlightCard } from "../components/reactbits/SpotlightCard";
 import { ScrollReveal } from "../components/reactbits/ScrollReveal";
 import { MonsoonSimulator } from "../components/MonsoonSimulator";
 import { SeamlessArt } from "../components/hairline/SeamlessArt";
+import {
+  BLUEPRINT_STAGES,
+  HairlineProtocolBlueprint,
+  useBlueprintStage,
+} from "../components/hairline/HairlineProtocolBlueprint";
+import { HairlineEconomicsChart } from "../components/hairline/HairlineEconomicsChart";
+import { HairlineDualProofFigure } from "../components/hairline/HairlineDualProofFigure";
 import { SrcTag } from "../components/Brackets";
 import { JudgeBar } from "./JudgeBar";
 import { Telemetry } from "../components/Telemetry";
-import { HoldLockViz, type LockPhase } from "../components/HoldLockViz";
 import { Glyph } from "../components/Glyph";
 import { Logo } from "../components/Logo";
 import { LangSwitch, useT } from "../lib/i18n";
@@ -19,15 +25,15 @@ import { useData, pinnedPair } from "../lib/data";
 import { fmtCkb } from "../lib/format";
 import { onAnchorClick } from "../lib/route";
 
-const LOOP: LockPhase[] = ["idle", "locking", "locked", "settling", "paid", "idle", "locking", "locked", "cancelled"];
-
 export function Landing() {
-  const { t } = useT();
+  const { t, lang } = useT();
+  const isId = lang === "id";
   const { health, zones, policies, offline } = useData();
   const { paid } = pinnedPair(policies);
-  const [i, setI] = useState(0);
   const [scrolled, setScrolled] = useState(false);
   const [simMode, setSimMode] = useState<SimScenario>("monsoon");
+  const bp = useBlueprintStage();
+  const activeStage = BLUEPRINT_STAGES[bp.stage];
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 36);
@@ -36,16 +42,8 @@ export function Landing() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  useEffect(() => {
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) { setI(4); return; }
-    const x = setInterval(() => setI((n) => (n + 1) % LOOP.length), 1700);
-    return () => clearInterval(x);
-  }, []);
-
-  const paidCount = policies.filter((p) => p.status === "paid").length;
-
   return (
-    <div className="pg-landing">
+    <div id="top" className="pg-landing">
       <header className={"pg-top" + (scrolled ? " is-scrolled" : "")}>
         <div className="pg-top__in">
           <a href="#/" className="pg-brand"><Logo /> <span>Payung</span></a>
@@ -61,7 +59,7 @@ export function Landing() {
         </div>
       </header>
 
-      {/* BAND 1: Monsoon Cobalt Sky Hero + 5-second Interactive Simulator */}
+      {/* BAND 1: Monsoon Cobalt Sky Hero + 5-second Interactive Simulator (INTACT) */}
       <section className="pg-hero-sky" data-sky-mode={simMode}>
         <PayungCanopySky mode={simMode} />
         <div className="pg-hero-sky__in">
@@ -86,62 +84,178 @@ export function Landing() {
       <Telemetry health={health} offline={offline} zones={zones.length} />
       <div className="pg-judge-wrap"><JudgeBar /></div>
 
-      {/* BAND 2: Crisp Studio KPI Strip */}
-      <section className="pg-sec pg-sec--tight">
+      {/* BAND 2: Live Protocol Telemetry Band (Hairline 4-Cell Spec Strip) */}
+      <section className="pg-sec pg-sec--tight" aria-label="Protocol specifications">
         <ScrollReveal>
-          <div className="pg-kpi-grid">
-            <SpotlightCard className="pg-kpi">
-              <span className="pg-kpi__k">LOCKED PAYOUT</span>
-              <strong className="pg-kpi__v"><CountUpMetric value={65} suffix=" CKB" /></strong>
-              <span className="pg-kpi__s">≈ Rp 42.250 · held before rain starts</span>
-            </SpotlightCard>
-            <SpotlightCard className="pg-kpi">
-              <span className="pg-kpi__k">SETTLEMENT</span>
-              <strong className="pg-kpi__v">&lt;1s</strong>
-              <span className="pg-kpi__s">Fiber hold-invoice preimage reveal</span>
-            </SpotlightCard>
-            <SpotlightCard className="pg-kpi">
-              <span className="pg-kpi__k">BROWSER PROOF</span>
-              <strong className="pg-kpi__v"><CountUpMetric value={4} suffix="/4" /></strong>
-              <span className="pg-kpi__s">SHA-256 · Merkle · CKB L1 · Ed25519</span>
-            </SpotlightCard>
-            <SpotlightCard className="pg-kpi">
-              <span className="pg-kpi__k">LIVE POLICIES</span>
-              <strong className="pg-kpi__v"><CountUpMetric value={Math.max(paidCount, policies.length, 7)} /></strong>
-              <span className="pg-kpi__s">Dual fnn nodes on CKB testnet</span>
-            </SpotlightCard>
+          <div className="hl-spec-strip">
+            <div className="hl-spec-cell">
+              <span className="hl-spec-cell__tag mono">SPEC 01 · HTLC SETTLEMENT</span>
+              <strong className="hl-spec-cell__val">&lt;1 s</strong>
+              <span className="hl-spec-cell__sub">
+                {isId ? "Pencairan preimage Fiber · fnn v0.11.0-rc2" : "Real Fiber hold-invoice reveal · fnn v0.11.0-rc2"}
+              </span>
+            </div>
+            <div className="hl-spec-cell">
+              <span className="hl-spec-cell__tag mono">SPEC 02 · JAKARTA PAYOUT</span>
+              <strong className="hl-spec-cell__val">
+                <CountUpMetric value={65} suffix=" CKB" />
+              </strong>
+              <span className="hl-spec-cell__sub">
+                {isId ? "≈ Rp 42.250 · terkunci sebelum hujan turun" : "≈ Rp 42.250 · locked in-flight before rain"}
+              </span>
+            </div>
+            <div className="hl-spec-cell">
+              <span className="hl-spec-cell__tag mono">SPEC 03 · CKB L1 ORACLE</span>
+              <strong className="hl-spec-cell__val">
+                <CountUpMetric value={64} suffix="-leaf" />
+              </strong>
+              <span className="hl-spec-cell__sub">
+                {isId ? "Akar Merkle Ed25519 · Epoch 1 di CKB L1" : "Ed25519 Merkle root · Epoch 1 on CKB L1"}
+              </span>
+            </div>
+            <div className="hl-spec-cell">
+              <span className="hl-spec-cell__tag mono">SPEC 04 · QUANTUM VAULT</span>
+              <strong className="hl-spec-cell__val">
+                <CountUpMetric value={128} suffix="-bit" />
+              </strong>
+              <span className="hl-spec-cell__sub">
+                {isId ? "Cadangan NIST SLH-DSA (SPHINCS+) di L1" : "NIST SLH-DSA-SHA2-128s SPHINCS+ L1 lock"}
+              </span>
+            </div>
           </div>
         </ScrollReveal>
       </section>
 
-      {/* BAND 3: How Hold-Invoice Locks Work */}
+      {/* BAND 3: Section 1 — Interactive Hairline Protocol Blueprint (7/5 Asymmetric Showcase) */}
       <section id="how" className="pg-sec">
         <ScrollReveal>
-          <div className="pg-sec__h"><p className="pg-eyebrow">01 · {t("how")}</p><h2>{t("lH2how")}</h2></div>
-          <div className="pg-card pg-card--wide"><HoldLockViz phase={LOOP[i]} amount="65 CKB" idleDemo={false} /></div>
-          <div className="pg-steps3">
-            <SpotlightCard className="pg-step-card"><Lock size={20} /><h3>{t("lLockedH")}</h3><p>{t("lLockedP")}</p></SpotlightCard>
-            <SpotlightCard className="pg-step-card"><CloudRain size={20} /><h3>{t("lRainH")}</h3><p>{t("lRainP")}</p></SpotlightCard>
-            <SpotlightCard className="pg-step-card"><Coins size={20} /><h3>{t("lSettleH")}</h3><p>{t("lSettleP")}</p></SpotlightCard>
+          <div className="pg-sec__h pg-sec__h--split">
+            <div>
+              <p className="pg-eyebrow">01 · {t("how")}</p>
+              <h2>{t("lH2how")}</h2>
+            </div>
+            <p className="pg-sec__lead">
+              {isId
+                ? "Klik tahapan pada cetak biru arsitektur untuk melihat panggilan RPC Fiber nyata dan bagaimana santunan terkunci sebelum premi dibayar."
+                : "Click any stage on the architectural blueprint to inspect the exact Fiber RPC call and why no claim adjuster is ever needed."}
+            </p>
+          </div>
+
+          <div className="hl-bento-75">
+            <div className="pg-card hl-panel-pad">
+              <HairlineProtocolBlueprint
+                stage={bp.stage}
+                onSelect={bp.select}
+                autoPlay={bp.autoPlay}
+                onToggleAuto={bp.toggleAuto}
+              />
+            </div>
+
+            <aside className="pg-card hl-inspector-card" aria-live="polite">
+              <div className="hl-inspector-card__top">
+                <div className="hl-bp__meta mono">
+                  <span className="hl-fig-tag">FIG. 02</span>
+                  <span>STAGE {activeStage.code} // {activeStage.timing}</span>
+                </div>
+                <h3>{isId ? activeStage.titleId : activeStage.titleEn}</h3>
+                <p>{isId ? activeStage.summaryId : activeStage.summaryEn}</p>
+              </div>
+
+              <div className="hl-rpc-box">
+                <div className="hl-rpc-box__h mono">
+                  <Terminal size={13} />
+                  <span>{activeStage.rpc}</span>
+                </div>
+                <pre className="mono">{activeStage.payload}</pre>
+              </div>
+
+              <div className="hl-why-micro">
+                <span className="hl-why-micro__k mono">
+                  {isId ? "MENGAPA ASURANSI LAMA GAGAL DI MIKRO" : "WHY LEGACY INSURANCE FAILS MICRO-RIDERS"}
+                </span>
+                <ul>
+                  <li>
+                    <CheckCircle2 size={14} />
+                    <span>
+                      {isId
+                        ? "Premi Rp 4.550–18.200 (5–28 CKB): mustahil diproses secara manual."
+                        : "5–28 CKB micro-premium: human claims review costs more than the policy."}
+                    </span>
+                  </li>
+                  <li>
+                    <CheckCircle2 size={14} />
+                    <span>
+                      {isId
+                        ? "Hold-invoice Fiber mengunci dana penjamin di awal tanpa risiko gagal bayar."
+                        : "Fiber hold-invoices lock insurer collateral up front — zero counterparty risk."}
+                    </span>
+                  </li>
+                </ul>
+              </div>
+            </aside>
           </div>
         </ScrollReveal>
       </section>
 
-      {/* BAND 4: Built for Jakarta Delivery Riders + Live Zone Matrix */}
+      {/* BAND 4: Section 2 — Asymmetric Bento Grid: Jakarta Monsoon Economics + Seamless Art + Live 6-Zone Matrix */}
       <section id="zones" className="pg-sec">
         <ScrollReveal>
-          <div className="pg-sec__h"><p className="pg-eyebrow">02 · {t("lMatrix")}</p><h2>{t("lH2zones")}</h2></div>
-          <div className="pg-story-split">
-            <div className="pg-card pg-story-art">
+          <div className="pg-sec__h pg-sec__h--split">
+            <div>
+              <p className="pg-eyebrow">02 · {t("lMatrix")}</p>
+              <h2>{t("lH2zones")}</h2>
+            </div>
+            <p className="pg-sec__lead">
+              {isId
+                ? "Geser curah hujan untuk menguji ambang 2,0 mm, pembayaran instan Rp 42.250, dan pagar anti-moral-hazard HTTP 409."
+                : "Drag the rainfall threshold to inspect the 2.0 mm parametric step curve, instant 65 CKB settlement, and HTTP 409 moral-hazard guard."}
+            </p>
+          </div>
+
+          <div className="hl-bento-75">
+            <div className="pg-card hl-panel-pad">
+              <HairlineEconomicsChart />
+            </div>
+
+            <div className="pg-card hl-rider-card">
               <SeamlessArt
                 src="/art/rider-instant-cover.webp"
                 alt="Jakarta delivery rider protected by instant parametric monsoon cover"
-                coord="JAKARTA // 6 LIVE ZONES"
-                caption="7 CKB replay · dynamic live premium -> 65 CKB locked payout"
+                coord="JAKARTA // 30-MIN SHIFT COVER"
+                caption={isId ? "Premi 7 CKB replay → santunan 65 CKB terkunci" : "7 CKB replay · dynamic live premium → 65 CKB payout"}
                 size="md"
               />
+              <div className="hl-rider-card__copy">
+                <span className="hl-fig-tag mono">GOJEK &amp; GRAB SHIFT ECONOMICS</span>
+                <h3>
+                  {isId
+                    ? "Hujan deras di Kemang memotong pesanan kurir dalam hitungan menit."
+                    : "A sudden Jakarta downpour cuts rider earnings in minutes."}
+                </h3>
+                <p>
+                  {isId
+                    ? "Alih-alih mengunggah foto jalan banjir dan menunggu berminggu-minggu, Payung mencairkan 65 CKB (≈ Rp 42.250) otomatis begitu data Open-Meteo melewati 2,0 mm."
+                    : "Instead of filing photos and waiting weeks for an adjuster, Payung unlocks 65 CKB (≈ Rp 42.250) automatically the moment Open-Meteo crosses 2.0 mm."}
+                </p>
+                <a className="pg-btn pg-btn--primary" href="#/app">
+                  {isId ? "Lindungi Shift 30 Menit Sekarang" : "Protect a 30-Min Shift Now"} <ArrowRight size={16} />
+                </a>
+              </div>
             </div>
-            <div className="pg-card pg-matrix">
+          </div>
+
+          {/* Live 6-Zone Weather Matrix integrated below the Bento */}
+          <div className="pg-card hl-zones-card">
+            <div className="hl-zones-card__h">
+              <div className="hl-bp__meta mono">
+                <span className="hl-fig-tag">LIVE FEED</span>
+                <span>{isId ? "6 ZONA PENGIRIMAN · OPEN-METEO" : "6 LIVE DELIVERY ZONES · OPEN-METEO"}</span>
+              </div>
+              <a href="#/app" className="pg-link mono">
+                {isId ? "Buka semua zona →" : "Open cover calculator →"}
+              </a>
+            </div>
+            <div className="pg-matrix hl-zones-grid">
               {offline && <p className="pg-empty">{t("lOffline")}</p>}
               {zones.slice(0, 6).map((z) => (
                 <a key={z.id} href="#/app" className={"pg-matrix__row" + (z.suspended ? " is-susp" : "")}>
@@ -159,54 +273,91 @@ export function Landing() {
         </ScrollReveal>
       </section>
 
-      {/* BAND 5: Browser Proof + Post-Quantum Reserve */}
+      {/* BAND 5: Section 3 — Cryptographic Trust & Post-Quantum L1 Vault Showcase */}
       <section id="proof" className="pg-sec">
         <ScrollReveal>
-          <div className="pg-sec__h"><p className="pg-eyebrow">03 · {t("proof")}</p><h2>{t("lH2proof")}</h2></div>
-          <div className="pg-proof-grid">
-            <div className="pg-card">
-              <ol className="pg-checks pg-checks--preview">
-                {([["chk1", "chk1d"], ["chk2", "chk2d"], ["chk3", "chk3d"], ["chk4", "chk4d"]] as const).map(([tk, dk]) => (
-                  <li key={tk}><Glyph state="ok" /><div><strong>{t(tk)}</strong><span>{t(dk)}</span></div></li>
-                ))}
-              </ol>
-              <a className="pg-btn pg-btn--primary" href={"#/app/verify/" + encodeURIComponent(paid?.id ?? "")}>{t("ctaVerify")} <ArrowRight size={16} /></a>
+          <div className="pg-sec__h pg-sec__h--split">
+            <div>
+              <p className="pg-eyebrow">03 · {t("proof")}</p>
+              <h2>{t("lH2proof")}</h2>
             </div>
-            <div className="pg-card pg-pqc-spotlight">
+            <p className="pg-sec__lead">
+              {isId
+                ? "Setiap putusan dapat diverifikasi ulang langsung di browser terhadap sel CKB L1 — dan surplus cadangan disapu ke vault pasca-kuantum NIST SLH-DSA."
+                : "Every payout is independently re-checked in your browser against CKB L1 — and reserve surplus sweeps into a real NIST SLH-DSA post-quantum lock."}
+            </p>
+          </div>
+
+          <div className="hl-bento-75">
+            <div className="pg-card hl-panel-pad hl-proof-main">
+              <HairlineDualProofFigure />
+
+              <div className="hl-checks-bar">
+                {([["chk1", "lp1"], ["chk2", "lp2"], ["chk3", "lp3"], ["chk4", "lp4"]] as const).map(([tk, dk]) => (
+                  <div key={tk} className="hl-check-mini">
+                    <Glyph state="ok" />
+                    <div>
+                      <strong>{t(tk)}</strong>
+                      <span>{t(dk)}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="hl-proof-actions">
+                <a className="pg-btn pg-btn--primary" href={"#/app/verify/" + encodeURIComponent(paid?.id ?? "")}>
+                  <ShieldCheck size={16} /> {t("ctaVerify")} <ArrowRight size={15} />
+                </a>
+                <a className="pg-btn pg-btn--ghost" href="#/app/inspector">
+                  {t("navInspector")}
+                </a>
+              </div>
+            </div>
+
+            <div className="pg-card hl-vault-card">
               <SeamlessArt
                 src="/art/pqc-quantum-vault.webp"
                 alt="Post-quantum NIST SLH-DSA hash-tree reserve vault on CKB L1"
                 coord="SLH-DSA-SHA2-128S // CKB L1"
-                size="sm"
+                caption={isId ? "Kunci berbasis hash · 0 kurva eliptis" : "Hash-based RISC-V lock · 0 elliptic curves"}
+                size="md"
               />
-              <div>
-                <p className="pg-eyebrow">{t("optional")}</p>
-                <h3>Post-Quantum Reserve Vault</h3>
-                <p className="pg-pqc-spotlight__p">Sweep testnet surplus from our hot wallet into a real NIST SLH-DSA (SPHINCS+) hash-based lock cell on CKB L1, plus inspect our recorded Fiber channel-close proof.</p>
-                <a className="pg-btn pg-btn--ghost pg-btn--sm" href="#/app/vault"><Atom size={15} /> Open Vault <ArrowRight size={14} /></a>
+              <div className="hl-vault-card__copy">
+                <span className="hl-fig-tag mono">POST-QUANTUM TREASURY</span>
+                <h3>{isId ? "Vault Cadangan Pasca-Kuantum" : "Post-Quantum Reserve Vault"}</h3>
+                <p>
+                  {isId
+                    ? "Sapu surplus testnet dari dompet panas ke sel kunci NIST SLH-DSA (SPHINCS+) nyata di CKB L1, lengkap dengan bukti penutupan kanal Fiber langsung ke alamat SPHINCS+."
+                    : "Sweep testnet surplus from our hot wallet into a real NIST SLH-DSA (SPHINCS+) lock cell on CKB L1 — backed by a verified Fiber cooperative channel close paid directly to the quantum lock."}
+                </p>
+                <a className="pg-btn pg-btn--ghost" href="#/app/vault">
+                  <Atom size={15} /> {isId ? "Buka Quantum Vault" : "Open Quantum Vault"} <ArrowRight size={14} />
+                </a>
               </div>
             </div>
           </div>
         </ScrollReveal>
       </section>
 
-      {/* BAND 6: Real vs Disclosed Honesty */}
-      <section id="truth" className="pg-sec">
+      {/* BAND 6: Compact Architectural Honesty / Disclosure Strip */}
+      <section id="truth" className="pg-sec pg-sec--compact">
         <ScrollReveal>
-          <div className="pg-sec__h"><p className="pg-eyebrow">04 · {t("navTruth")}</p><h2>{t("lH2truth")}</h2></div>
-          <div className="pg-card pg-card--wide pg-truth">
-            <p><b className="tag tag--real">{t("tagReal")}</b> {t("lReal")}</p>
-            <p><b className="tag tag--disc">{t("tagDisc")}</b> {t("lDisc")}</p>
-            <a href="#/app/inspector" className="pg-link">{t("lSeeList")} →</a>
+          <div className="pg-card hl-truth-bar">
+            <div className="hl-truth-bar__h">
+              <p className="pg-eyebrow">04 · {t("navTruth")}</p>
+              <h2>{t("lH2truth")}</h2>
+              <a href="#/app/inspector" className="pg-link mono">{t("lSeeList")} →</a>
+            </div>
+            <div className="hl-truth-bar__cols">
+              <p><b className="tag tag--real">{t("tagReal")}</b> {t("lReal")}</p>
+              <p><b className="tag tag--disc">{t("tagDisc")}</b> {t("lDisc")}</p>
+            </div>
           </div>
         </ScrollReveal>
       </section>
 
-      <footer className="pg-foot">
-        <Logo size={22} /><span>{t("lFoot")}</span>
-        <a href="#/app/inspector">{t("navInspector")}</a>
-        <a href="#/app/vault">{t("navVault")}</a>
-      </footer>
+      {/* BAND 7: Showstopping Atmospheric Architectural Footer */}
+      <PayungFooterHorizon paidPolicyId={paid?.id} online={!offline} />
     </div>
   );
 }
