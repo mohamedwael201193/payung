@@ -221,6 +221,9 @@ export interface VerifyResponse {
   inputs: {
     preimage: string | null;
     paymentHash: string;
+    hubInvoice: string | null;
+    lockedAt: string | null;
+    sourceUrl: string | null;
     merkleLeaf: string;
     merkleProof: MerkleProofStep[];
     merkleRoot: string;

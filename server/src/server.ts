@@ -17,7 +17,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { hexToBytes } from "@noble/hashes/utils.js";
 import type { HealthResponse, VerifyResponse, ZonesResponse } from "../../shared/types.ts";
 
-const app = Fastify({ logger: { level: "warn" }, bodyLimit: 16 * 1024, trustProxy: true });
+const app = Fastify({ logger: { level: "warn" }, bodyLimit: 16 * 1024, trustProxy: (_address, hop) => hop <= 1 });
 await app.register(cors, { origin: true });
 // global:false -> only routes that opt in via config.rateLimit are throttled. Keyed by client IP (x-forwarded-for via trustProxy).
 await app.register(rateLimit, { global: false,
@@ -66,7 +66,7 @@ app.get("/api/zones", async (): Promise<ZonesResponse> => {
 
 app.get("/api/policies", async () => ({ policies: listPolicies(100), counts: policyCounts() }));
 app.post("/api/policies/buy", { config: { rateLimit: { max: 12, timeWindow: "1 minute" } } }, async (req, reply) => { const r = await buyPolicy((req.body ?? {}) as any); return reply.status(201).send(r); });
-app.post("/api/policies/:id/resolve", async (req) => resolvePolicy((req.params as any).id));
+app.post("/api/policies/:id/resolve", { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } }, async (req) => resolvePolicy((req.params as any).id));
 
 app.get("/api/verify/:id", async (req): Promise<VerifyResponse> => {
   const p = getPolicy((req.params as any).id);
@@ -89,7 +89,8 @@ app.get("/api/verify/:id", async (req): Promise<VerifyResponse> => {
       fiberInsurerPaymentStatus: insPay?.status ?? null,
     },
     inputs: {
-      preimage: p.preimage, paymentHash: p.paymentHash, merkleLeaf: h(leafOf(p.paymentHash)), merkleProof: proof, merkleRoot: p.merkleRoot,
+      preimage: p.preimage, paymentHash: p.paymentHash, hubInvoice: p.hubInvoice, lockedAt: p.lockedAt, sourceUrl: p.reading?.sourceUrl ?? null,
+      merkleLeaf: h(leafOf(p.paymentHash)), merkleProof: proof, merkleRoot: p.merkleRoot,
       leafScheme: LEAF_SCHEME, nodeScheme: NODE_SCHEME,
       anchor: { txHash: p.anchorTxHash, explorerUrl: explorerTx(p.anchorTxHash), outputIndex: 0, cellDataHex: chain?.cellDataHex ?? null, dataLayout: ANCHOR_LAYOUT },
       attestation: p.attestation,

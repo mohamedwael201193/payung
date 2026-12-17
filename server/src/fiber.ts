@@ -95,9 +95,21 @@ export async function pollUntil<T>(fn: (quiet: boolean) => Promise<T>, pred: (r:
   return { result: r, ok: pred(r), elapsedMs: performance.now() - t0 };
 }
 
+const pubkeyCache: Partial<Record<FiberNodeRole, string>> = {};
+export async function getNodePubkey(role: FiberNodeRole): Promise<string> {
+  const configured = role === "hub" ? CONFIG.hubPubkey : CONFIG.insurerPubkey;
+  if (configured) return configured;
+  if (pubkeyCache[role]) return pubkeyCache[role]!;
+  const info = await fiber.nodeInfo(role, undefined, true);
+  if (!info?.pubkey) throw new Error("Unable to discover Fiber pubkey for " + role);
+  pubkeyCache[role] = info.pubkey;
+  return info.pubkey;
+}
+
 /** The Insurer→Hub payout channel: the ChannelReady channel where the insurer has the most local balance. */
 export async function payoutChannel(quiet = true) {
-  const { channels } = await fiber.listChannels("insurer", { pubkey: CONFIG.hubPubkey }, undefined, quiet);
+  const hubPubkey = await getNodePubkey("hub");
+  const { channels } = await fiber.listChannels("insurer", { pubkey: hubPubkey }, undefined, quiet);
   const ready = channels.filter((c) => c.state?.state_name === "ChannelReady");
   ready.sort((a, b) => (BigInt(b.local_balance) > BigInt(a.local_balance) ? 1 : -1));
   return ready[0] ?? null;

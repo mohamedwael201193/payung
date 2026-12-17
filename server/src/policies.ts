@@ -48,8 +48,7 @@ async function refusalDemoError(): Promise<ApiError> {
   let r: WeatherReading | null = null;
   try { r = await replayReading("jkt-central", "monsoon"); } catch { r = null; }
   if (!r || r.rainfallMm < CONFIG.thresholdMm) r = pinnedMonsoonReading() ?? r;
-  if (!r) r = { zoneId: "jkt-central", rainfallMm: CONFIG.thresholdMm, thresholdMm: CONFIG.thresholdMm, source: "open-meteo-archive", isReplay: true,
-    observedAt: "2020-01-01T04:00:00+07:00", fetchedAt: new Date().toISOString(), sourceUrl: "https://archive-api.open-meteo.com/v1/archive" };
+  if (!r) throw new ApiError(503, { error: "WEATHER_UNAVAILABLE", message: "Archived Open-Meteo data is unavailable; refusal demo requires a real archived reading." });
   const when = r.replay?.hourLocal ? wibLabel(r.replay.hourLocal) : "2020-01-01 04:00 WIB";
   return rainingError("jkt-central", r, "Refusal demo: archived Open-Meteo reading for " + when + " (replay data, no money moves). Cover cannot be sold once it is already raining.");
 }
@@ -77,7 +76,8 @@ export async function buyPolicy(req: BuyPolicyRequest, opts: { internal?: boolea
   const riderName = String(req.riderName ?? "Rider").slice(0, 40) || "Rider";
 
   await refusalCheck(zone.id, req, !!opts.internal);
-  const premiumCkb = await zonePremium(zone.id);
+  const isReplayMode = req.windowMode === "replay_monsoon" || req.windowMode === "replay_dry";
+  const premiumCkb = isReplayMode ? CONFIG.premiumCkb : await zonePremium(zone.id);
 
   if (policyCounts().active >= MAX_ACTIVE) throw new ApiError(429, { error: "POOL_AT_CAPACITY", message: "Too many policies are in flight; try again in a minute." });
   const ch = await payoutChannel();

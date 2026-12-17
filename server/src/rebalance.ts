@@ -1,6 +1,6 @@
-import { CONFIG, ckbToHex, hexToCkb } from "./env.ts";
+import { ckbToHex, hexToCkb } from "./env.ts";
 import { kvGet, kvSet } from "./db.ts";
-import { rpc, recordEvent, pollUntil, fiber } from "./fiber.ts";
+import { rpc, recordEvent, pollUntil, fiber, getNodePubkey } from "./fiber.ts";
 import type { FiberNodeRole, LiquidityInfo } from "../../shared/types.ts";
 
 export const LIQUIDITY_FLOOR_CKB = 400;
@@ -18,9 +18,10 @@ export function getLiquidity(): LiquidityInfo {
 }
 
 async function readBalances() {
+  const [insurerPubkey, hubPubkey] = await Promise.all([getNodePubkey("insurer"), getNodePubkey("hub")]);
   const [hubList, insList] = await Promise.all([
-    fiber.listChannels("hub", { pubkey: CONFIG.insurerPubkey }, undefined, true),
-    fiber.listChannels("insurer", { pubkey: CONFIG.hubPubkey }, undefined, true),
+    fiber.listChannels("hub", { pubkey: insurerPubkey }, undefined, true),
+    fiber.listChannels("insurer", { pubkey: hubPubkey }, undefined, true),
   ]);
   const best = (cs: any[]) => cs.filter((c) => c.state?.state_name === "ChannelReady")
     .sort((a, b) => (BigInt(b.local_balance) + BigInt(b.remote_balance) > BigInt(a.local_balance) + BigInt(a.remote_balance) ? 1 : -1))[0] ?? null;

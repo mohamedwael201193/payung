@@ -38,8 +38,8 @@ export const CONFIG = {
   premiumCkb: 7, // default/base premium (used when no forecast probability is available)
   payoutCkb: 65,
   epochSize: 64,
-  insurerPubkey: "03caaded211b090e5cab1d25a779750516f9d9eed572a3ca007296cd70e892dd40",
-  hubPubkey: "033dd99433488e580da58d34b5524aef7978911dde0679498f22efbbf8bd5982e5",
+  insurerPubkey: process.env.INSURER_PUBKEY || fileEnv.INSURER_PUBKEY || "",
+  hubPubkey: process.env.HUB_PUBKEY || fileEnv.HUB_PUBKEY || "",
   pqcCloseProofTx: "0x39a988e94b2d4220f7a548967e891649e7ceb17fef5aaf6f8908949b680c3096",
 };
 export const explorerTx = (h: string) => CONFIG.explorer + "/transaction/" + h;
