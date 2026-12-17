@@ -1,0 +1,15 @@
+{
+  "name": "Payung",
+  "short_name": "Payung",
+  "start_url": "/#/app",
+  "display": "standalone",
+  "background_color": "#F9F8F5",
+  "theme_color": "#0B0C0E",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
