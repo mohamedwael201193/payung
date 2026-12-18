@@ -5,6 +5,7 @@
 
 # Runtime data, SQLite databases, and generated keys
 server/data/
+.vitest-tmp/
 *.db
 *.db-wal
 *.db-shm
