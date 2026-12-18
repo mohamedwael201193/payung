@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="320" viewBox="0 0 1280 320" role="img" aria-label="Payung: parametric rain payouts locked before the first drop, on Nervos Fiber and CKB testnet">
+  <title>Payung — parametric rain payouts locked before the first drop</title>
+  <defs>
+    <clipPath id="card"><rect width="1280" height="320" rx="16"/></clipPath>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#07173D"/>
+      <stop offset="0.55" stop-color="#092056"/>
+      <stop offset="1" stop-color="#13398C"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.22" cy="0.1" r="0.7">
+      <stop offset="0" stop-color="#3B82F6" stop-opacity="0.38"/>
+      <stop offset="1" stop-color="#3B82F6" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow2" cx="0.9" cy="0.9" r="0.6">
+      <stop offset="0" stop-color="#2563EB" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#2563EB" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#93C5FD" stroke-opacity="0.07" stroke-width="1"/>
+    </pattern>
+    <pattern id="rain" width="46" height="46" patternUnits="userSpaceOnUse" patternTransform="rotate(14)">
+      <line x1="8" y1="0" x2="8" y2="14" stroke="#BAE6FD" stroke-opacity="0.10" stroke-width="1.4" stroke-linecap="round"/>
+      <line x1="30" y1="22" x2="30" y2="34" stroke="#BAE6FD" stroke-opacity="0.08" stroke-width="1.4" stroke-linecap="round"/>
+    </pattern>
+    <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0B2560" stop-opacity="0.92"/>
+      <stop offset="1" stop-color="#071A45" stop-opacity="0.92"/>
+    </linearGradient>
+    <linearGradient id="umb" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#60A5FA"/>
+      <stop offset="1" stop-color="#2563EB"/>
+    </linearGradient>
+  </defs>
+  <g clip-path="url(#card)">
+    <rect width="1280" height="320" fill="url(#bg)"/>
+    <rect width="1280" height="320" fill="url(#grid)"/>
+    <rect width="1280" height="320" fill="url(#rain)"/>
+    <rect width="1280" height="320" fill="url(#glow)"/>
+    <rect width="1280" height="320" fill="url(#glow2)"/>
+    <!-- canopy arc -->
+    <path d="M-40 250 C 220 40, 560 30, 800 210" fill="none" stroke="#93C5FD" stroke-opacity="0.16" stroke-width="1.5"/>
+    <path d="M-40 270 C 240 70, 560 60, 820 240" fill="none" stroke="#93C5FD" stroke-opacity="0.08" stroke-width="1"/>
+
+    <!-- LEFT -->
+    <g font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+      <text x="56" y="62" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="13" letter-spacing="2.2" fill="#93C5FD">NERVOS FIBER NETWORK &#183; CKB TESTNET &#183; NIST SLH-DSA-128S</text>
+
+      <!-- umbrella emblem -->
+      <g transform="translate(56 86)">
+        <rect x="0.5" y="0.5" width="63" height="63" rx="16" fill="#07173D" stroke="#3B82F6" stroke-opacity="0.7"/>
+        <g transform="translate(8 8) scale(1.5)">
+          <path d="M5 16.5a11 11 0 0 1 22 0" fill="none" stroke="#F8FAFC" stroke-width="2.2" stroke-linecap="round"/>
+          <path d="M5 16.5c1.8-1.6 3.7-1.6 5.5 0 1.8-1.6 3.7-1.6 5.5 0 1.8-1.6 3.7-1.6 5.5 0 1.8-1.6 3.7-1.6 5.5 0" fill="none" stroke="#F8FAFC" stroke-width="1.6" stroke-linejoin="round"/>
+          <path d="M16 16.5v7.2a2.3 2.3 0 0 1-4.6 0" fill="none" stroke="#3B82F6" stroke-width="2.2" stroke-linecap="round"/>
+          <circle cx="16" cy="5" r="1.2" fill="#F8FAFC"/>
+        </g>
+      </g>
+      <text x="136" y="136" font-size="62" font-weight="800" letter-spacing="-2" fill="#F8FAFC">Payung</text>
+
+      <text x="56" y="196" font-size="25" font-weight="600" fill="#F8FAFC">Parametric rain payouts <tspan fill="#BAE6FD">locked before the first drop.</tspan></text>
+      <text x="56" y="236" font-size="16.5" fill="#CBD5E1">30-minute monsoon cover for Jakarta ojol riders &#183; ~29 ms Fiber hold-invoice settlement</text>
+      <text x="56" y="262" font-size="16.5" fill="#CBD5E1">6 zero-trust checks in the browser and from the CLI &#183; payout hash pre-committed on CKB L1</text>
+
+      <!-- chips -->
+      <g font-family="'JetBrains Mono', ui-monospace, monospace" font-size="12">
+        <rect x="56" y="282" width="118" height="24" rx="12" fill="#2563EB" fill-opacity="0.25" stroke="#3B82F6" stroke-opacity="0.6"/>
+        <text x="70" y="298" fill="#DBEAFE">HOLD INVOICE</text>
+        <rect x="182" y="282" width="128" height="24" rx="12" fill="#2563EB" fill-opacity="0.25" stroke="#3B82F6" stroke-opacity="0.6"/>
+        <text x="196" y="298" fill="#DBEAFE">PYG1 L1 ANCHOR</text>
+        <rect x="318" y="282" width="150" height="24" rx="12" fill="#059669" fill-opacity="0.25" stroke="#34D399" stroke-opacity="0.6"/>
+        <text x="332" y="298" fill="#A7F3D0">65 CKB AUTO-PAYOUT</text>
+      </g>
+    </g>
+
+    <!-- RIGHT schematic -->
+    <g font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+      <rect x="790" y="28" width="462" height="264" rx="14" fill="url(#panel)" stroke="#3B82F6" stroke-opacity="0.35"/>
+      <text x="810" y="54" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11.5" letter-spacing="1.8" fill="#93C5FD">FIG. 01 // PAYOUT LOCK PIPELINE</text>
+      <circle cx="1224" cy="50" r="4" fill="#34D399"/>
+      <text x="1214" y="54" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11" fill="#A7F3D0">LIVE</text>
+
+      <!-- node 1 -->
+      <g>
+        <rect x="810" y="72" width="422" height="58" rx="10" fill="#092056" stroke="#3B82F6" stroke-opacity="0.55"/>
+        <rect x="824" y="86" width="30" height="30" rx="8" fill="#1D4ED8"/>
+        <text x="839" y="106" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="12" font-weight="700" fill="#FFFFFF">01</text>
+        <text x="868" y="97" font-size="15" font-weight="700" fill="#F8FAFC">CKB L1 Anchor (PYG1)</text>
+        <text x="868" y="116" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11.5" fill="#93C5FD">64-leaf Merkle root + oracle Ed25519 key &#183; epoch 1</text>
+      </g>
+      <path d="M1021 130 V146" stroke="#60A5FA" stroke-width="1.6"/>
+      <path d="M1016 142 L1021 148 L1026 142" fill="none" stroke="#60A5FA" stroke-width="1.6"/>
+      <!-- node 2 -->
+      <g>
+        <rect x="810" y="148" width="422" height="58" rx="10" fill="#092056" stroke="#3B82F6" stroke-opacity="0.55"/>
+        <rect x="824" y="162" width="30" height="30" rx="8" fill="#1D4ED8"/>
+        <text x="839" y="182" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="12" font-weight="700" fill="#FFFFFF">02</text>
+        <text x="868" y="173" font-size="15" font-weight="700" fill="#F8FAFC">Fiber Hold Invoice</text>
+        <text x="868" y="192" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11.5" fill="#93C5FD">65 CKB locked before premium &#183; p50 settle 29.2 ms</text>
+      </g>
+      <path d="M1021 206 V222" stroke="#60A5FA" stroke-width="1.6"/>
+      <path d="M1016 218 L1021 224 L1026 218" fill="none" stroke="#60A5FA" stroke-width="1.6"/>
+      <!-- node 3 -->
+      <g>
+        <rect x="810" y="224" width="422" height="54" rx="10" fill="#064E3B" fill-opacity="0.55" stroke="#34D399" stroke-opacity="0.7"/>
+        <rect x="824" y="236" width="30" height="30" rx="8" fill="#059669"/>
+        <text x="839" y="256" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="12" font-weight="700" fill="#FFFFFF">03</text>
+        <text x="868" y="247" font-size="15" font-weight="700" fill="#F8FAFC">65 CKB Payout &#183; SPHINCS+ Vault</text>
+        <text x="868" y="266" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="11.5" fill="#A7F3D0">settle_invoice on rain &#183; cancel_invoice when dry</text>
+      </g>
+    </g>
+  </g>
+  <rect x="0.5" y="0.5" width="1279" height="319" rx="16" fill="none" stroke="#3B82F6" stroke-opacity="0.35"/>
+</svg>

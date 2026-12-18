@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360" role="img" aria-label="Payung verification proof: six independent checks and live testnet metrics">
+  <title>Payung — six independent verification checks and live metrics</title>
+  <defs>
+    <clipPath id="card"><rect width="1200" height="360" rx="14"/></clipPath>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#07173D"/>
+      <stop offset="1" stop-color="#092056"/>
+    </linearGradient>
+    <pattern id="grid" width="30" height="30" patternUnits="userSpaceOnUse">
+      <path d="M30 0H0V30" fill="none" stroke="#93C5FD" stroke-opacity="0.06" stroke-width="1"/>
+    </pattern>
+    <radialGradient id="glow" cx="0.85" cy="0.15" r="0.6">
+      <stop offset="0" stop-color="#2563EB" stop-opacity="0.30"/>
+      <stop offset="1" stop-color="#2563EB" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <g clip-path="url(#card)" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+    <rect width="1200" height="360" fill="url(#bg)"/>
+    <rect width="1200" height="360" fill="url(#grid)"/>
+    <rect width="1200" height="360" fill="url(#glow)"/>
+
+    <text x="32" y="42" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="12" letter-spacing="2" fill="#93C5FD">PROOF // ZERO-TRUST VERIFICATION &#183; BROWSER + scripts/reverify.mjs</text>
+    <text x="32" y="74" font-size="26" font-weight="700" fill="#F8FAFC">Six independent checks. None of them trusts our server.</text>
+
+    <!-- checks: 2 columns x 3 rows -->
+    <g font-size="14">
+      <!-- col 1 -->
+      <g transform="translate(32 92)">
+        <rect width="560" height="62" rx="10" fill="#0B2560" stroke="#3B82F6" stroke-opacity="0.35"/>
+        <text x="16" y="27" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="13" font-weight="700" fill="#60A5FA">01</text>
+        <text x="48" y="27" font-weight="700" fill="#F8FAFC">Hashlock</text>
+        <text x="48" y="47" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="12" fill="#CBD5E1">sha256(preimage) == hold invoice payment hash</text>
+        <g transform="translate(516 19)"><circle cx="12" cy="12" r="12" fill="#059669"/><path d="M6 12.5l4 4 8-8.5" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></g>
+      </g>
+      <g transform="translate(32 162)">
+        <rect width="560" height="62" rx="10" fill="#0B2560" stroke="#3B82F6" stroke-opacity="0.35"/>
+        <text x="16" y="27" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="13" font-weight="700" fill="#60A5FA">02</text>
+        <text x="48" y="27" font-weight="700" fill="#F8FAFC">64-Leaf Merkle proof</text>
+        <text x="48" y="47" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="12" fill="#CBD5E1">leaf = sha256(0x00 || H) folds 6 levels to root</text>
+        <g transform="translate(516 19)"><circle cx="12" cy="12" r="12" fill="#059669"/><path d="M6 12.5l4 4 8-8.5" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></g>
+      </g>
+      <g transform="translate(32 232)">
+        <rect width="560" height="62" rx="10" fill="#0B2560" stroke="#3B82F6" stroke-opacity="0.35"/>
+        <text x="16" y="27" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="13" font-weight="700" fill="#60A5FA">03</text>
+        <text x="48" y="27" font-weight="700" fill="#F8FAFC">CKB L1 PYG1 cell</text>
+        <text x="48" y="47" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="12" fill="#CBD5E1">root + oracle key on-chain, block time before lock</text>
+        <g transform="translate(516 19)"><circle cx="12" cy="12" r="12" fill="#059669"/><path d="M6 12.5l4 4 8-8.5" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></g>
+      </g>
+      <!-- col 2 -->
+      <g transform="translate(608 92)">
+        <rect width="560" height="62" rx="10" fill="#0B2560" stroke="#3B82F6" stroke-opacity="0.35"/>
+        <text x="16" y="27" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="13" font-weight="700" fill="#60A5FA">04</text>
+        <text x="48" y="27" font-weight="700" fill="#F8FAFC">Ed25519 PAYUNG-ATTEST-v2</text>
+        <text x="48" y="47" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="12" fill="#CBD5E1">oracle signature binds policy, outcome, payoutLockHash</text>
+        <g transform="translate(516 19)"><circle cx="12" cy="12" r="12" fill="#059669"/><path d="M6 12.5l4 4 8-8.5" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></g>
+      </g>
+      <g transform="translate(608 162)">
+        <rect width="560" height="62" rx="10" fill="#0B2560" stroke="#3B82F6" stroke-opacity="0.35"/>
+        <text x="16" y="27" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="13" font-weight="700" fill="#60A5FA">05</text>
+        <text x="48" y="27" font-weight="700" fill="#F8FAFC">Open-Meteo archive re-fetch</text>
+        <text x="48" y="47" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="12" fill="#CBD5E1">policy zone rainfall at attested hour, tolerance &lt; 0.05 mm</text>
+        <g transform="translate(516 19)"><circle cx="12" cy="12" r="12" fill="#059669"/><path d="M6 12.5l4 4 8-8.5" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></g>
+      </g>
+      <g transform="translate(608 232)">
+        <rect width="560" height="62" rx="10" fill="#064E3B" fill-opacity="0.45" stroke="#34D399" stroke-opacity="0.55"/>
+        <text x="16" y="27" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="13" font-weight="700" fill="#6EE7B7">06</text>
+        <text x="48" y="27" font-weight="700" fill="#F8FAFC">CKB L1 claim output</text>
+        <text x="48" y="47" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="12" fill="#CBD5E1">committed tx pays signed payout lock with &#8805; 65 CKB</text>
+        <g transform="translate(516 19)"><circle cx="12" cy="12" r="12" fill="#059669"/><path d="M6 12.5l4 4 8-8.5" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></g>
+      </g>
+    </g>
+  <g>
+  <rect x="32" y="304" width="180" height="42" rx="9" fill="#07173D" stroke="#3B82F6" stroke-opacity="0.35"/>
+  <text x="44" y="323" font-size="15" font-weight="700" fill="#BAE6FD">81/81</text>
+  <text x="44" y="338" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10.5" fill="#CBD5E1">Vitest tests</text>
+  <rect x="223" y="304" width="180" height="42" rx="9" fill="#07173D" stroke="#3B82F6" stroke-opacity="0.35"/>
+  <text x="235" y="323" font-size="15" font-weight="700" fill="#BAE6FD">29.2 ms</text>
+  <text x="235" y="338" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10.5" fill="#CBD5E1">p50 Fiber settle</text>
+  <rect x="414" y="304" width="180" height="42" rx="9" fill="#07173D" stroke="#3B82F6" stroke-opacity="0.35"/>
+  <text x="426" y="323" font-size="15" font-weight="700" fill="#BAE6FD">29.9 ms</text>
+  <text x="426" y="338" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10.5" fill="#CBD5E1">p95 Fiber settle</text>
+  <rect x="605" y="304" width="180" height="42" rx="9" fill="#07173D" stroke="#3B82F6" stroke-opacity="0.35"/>
+  <text x="617" y="323" font-size="15" font-weight="700" fill="#BAE6FD">2,900 CKB</text>
+  <text x="617" y="338" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10.5" fill="#CBD5E1">live Fiber channel</text>
+  <rect x="796" y="304" width="180" height="42" rx="9" fill="#07173D" stroke="#3B82F6" stroke-opacity="0.35"/>
+  <text x="808" y="323" font-size="15" font-weight="700" fill="#BAE6FD">3</text>
+  <text x="808" y="338" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10.5" fill="#CBD5E1">committed L1 claims</text>
+  <rect x="987" y="304" width="180" height="42" rx="9" fill="#07173D" stroke="#3B82F6" stroke-opacity="0.35"/>
+  <text x="999" y="323" font-size="15" font-weight="700" fill="#BAE6FD">24/7</text>
+  <text x="999" y="338" font-family="'JetBrains Mono', ui-monospace, monospace" font-size="10.5" fill="#CBD5E1">Render Starter backend</text>
+  </g>
+  </g>
+  <rect x="0.5" y="0.5" width="1199" height="359" rx="14" fill="none" stroke="#3B82F6" stroke-opacity="0.35"/>
+</svg>
