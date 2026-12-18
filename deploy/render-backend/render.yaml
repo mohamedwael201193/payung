@@ -1,0 +1,46 @@
+# Render Blueprint for Payung Standalone Cloud Backend
+# Cost: Starter Web Service ($7/mo) + 1GB Persistent Disk ($0.25/mo) = $7.25/mo
+# Runs Fastify API + SQLite WAL + dual fnn v0.11.0-rc2 nodes 24/7 with zero sleep and zero tunnel.
+
+services:
+  - type: web
+    name: payung-backend
+    runtime: docker
+    region: oregon
+    plan: starter
+    branch: main
+    dockerfilePath: ./deploy/render-backend/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    autoDeploy: true
+    disk:
+      name: payung-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: PORT
+        value: "3001"
+      - key: DATA_DIR
+        value: /data
+      - key: PAYUNG_DATA_DIR
+        value: /data
+      - key: DB_PATH
+        value: /data/payung.db
+      - key: HUB_RPC_URL
+        value: http://127.0.0.1:8227
+      - key: INSURER_RPC_URL
+        value: http://127.0.0.1:8229
+      - key: CKB_RPC_URL
+        value: https://testnet.ckbapp.dev/
+      - key: CKB_PRIVATE_KEY
+        sync: false
+      - key: FIBER_SECRET_KEY_PASSWORD
+        sync: false
+      - key: BOOTSTRAP_BUNDLE_URL
+        sync: false
+      - key: BOOTSTRAP_PASSPHRASE
+        sync: false
