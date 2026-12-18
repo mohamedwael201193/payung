@@ -323,7 +323,7 @@ export function Landing() {
               <HairlineDualProofFigure />
 
               <div className="hl-checks-bar">
-                {([["chk1", "lp1"], ["chk2", "lp2"], ["chk3", "lp3"], ["chk4", "lp4"]] as const).map(([tk, dk]) => (
+                {([["chk1", "lp1"], ["chk2", "lp2"], ["chk3", "lp3"], ["chk4", "lp4"], ["chk5", "lp5"], ["chk6", "lp6"]] as const).map(([tk, dk]) => (
                   <div key={tk} className="hl-check-mini">
                     <Glyph state="ok" />
                     <div>

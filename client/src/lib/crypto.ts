@@ -79,17 +79,26 @@ export async function checkAnchor(t: TFn, o: { txHash: string; root: string; ora
 }
 
 /** Check 4: Ed25519 signature over the exact UTF-8 attestation message, using the key committed in the anchor cell;
- *  the signed message must name this policy, its payment hash and the outcome. */
-export async function checkOracle(t: TFn, o: { message?: string; signature?: string; pubkey?: string; anchorPubkey?: string; policyId: string; paymentHash: string; outcome?: string }): Promise<CheckResult> {
+ *  the signed message must name this policy, its payment hash and the outcome. For PAYUNG-ATTEST-v2 the
+ *  signed payoutLockHash must also equal the policy's bound payoutLockHash. */
+export async function checkOracle(t: TFn, o: { message?: string; signature?: string; pubkey?: string; anchorPubkey?: string; policyId: string; paymentHash: string; outcome?: string; payoutLockHash?: string | null }): Promise<CheckResult> {
   if (!o.message || !isHex(o.signature) || !isHex(o.pubkey)) return { ok: false, detail: t("c4None") };
   if (o.anchorPubkey && clean(o.anchorPubkey) !== clean(o.pubkey!)) return { ok: false, detail: t("c4KeyDiff") };
   try {
     const sigOk = await ed.verifyAsync(hb(o.signature!), utf8ToBytes(o.message), hb(o.pubkey!));
     if (!sigOk) return { ok: false, detail: t("c4Bad") };
-    let body: { policyId?: string; paymentHash?: string; outcome?: string; rainfallMm?: number } = {};
-    try { body = JSON.parse(o.message.slice(o.message.indexOf("|") + 1)); } catch { /* fall through */ }
+    const sep = o.message.indexOf("|");
+    const version = sep > 0 ? o.message.slice(0, sep) : "";
+    let body: { policyId?: string; paymentHash?: string; outcome?: string; rainfallMm?: number; payoutLockHash?: string } = {};
+    try { body = JSON.parse(o.message.slice(sep + 1)); } catch { /* fall through */ }
     const named = body.policyId === o.policyId && !!body.paymentHash && clean(body.paymentHash) === clean(o.paymentHash) && (!o.outcome || body.outcome === o.outcome);
     if (!named) return { ok: false, detail: t("c4Msg") };
+    // PAYUNG-ATTEST-v2 additionally binds the rider's payout lock hash into the signed message.
+    if (version === "PAYUNG-ATTEST-v2") {
+      if (!body.payoutLockHash || !o.payoutLockHash) return { ok: false, detail: t("c4LockMissing") };
+      if (clean(body.payoutLockHash) !== clean(o.payoutLockHash)) return { ok: false, detail: t("c4LockDiff") };
+      return { ok: true, detail: t("c4OkV2", { outcome: body.outcome ?? "", mm: body.rainfallMm ?? "—", lock: "0x" + clean(body.payoutLockHash).slice(0, 8) + "…" }) };
+    }
     return { ok: true, detail: t("c4Ok", { outcome: body.outcome ?? "", mm: body.rainfallMm ?? "—" }) };
   } catch (e) { return { ok: false, detail: t("c4Err", { e: (e as Error).message }) }; }
 }

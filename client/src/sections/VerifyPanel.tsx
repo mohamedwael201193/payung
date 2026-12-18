@@ -3,6 +3,8 @@ import { Play, ExternalLink, RotateCw } from "lucide-react";
 import { useData, pinnedPair } from "../lib/data";
 import { getVerify, type Policy, type VerifyBundle } from "../lib/api";
 import { checkAnchor, checkHashlock, checkMerkle, checkOracle, type CheckResult } from "../lib/crypto";
+import { CLAIM_AMOUNT_SHANNONS, verifyClaimTxOutputs, type ClaimTxOutput } from "../lib/claimTx";
+import { compareRainfall, pickZoneEntry, type OmEntry } from "../lib/weatherCheck";
 import { Glyph, type GlyphState } from "../components/Glyph";
 import { SrcTag } from "../components/Brackets";
 import { Stamp } from "../components/Stamp";
@@ -41,84 +43,31 @@ async function checkOpenMeteoBrowser(
   attestedMm?: number,
 ): Promise<CheckResult & { linkUrl?: string; linkLabel?: string }> {
   if (!b.sourceUrl) return { ok: true, detail: t("c5NoUrl") };
+  const link = { linkUrl: b.sourceUrl, linkLabel: t("vSourceLink") };
   try {
     const res = await fetch(b.sourceUrl);
     if (!res.ok) throw new Error("HTTP " + res.status);
-    type OmPayload = {
-      hourly?: { time?: string[]; precipitation?: (number | null)[] };
-      minutely_15?: { time?: string[]; precipitation?: (number | null)[] };
-    };
-    const raw = (await res.json()) as OmPayload | OmPayload[];
-    const ZONE_ORDER = ["jkt-central", "jkt-south", "jkt-west", "jkt-north", "jkt-east", "bandung"];
-    const zId = b.reading?.zoneId ?? (() => {
+    const raw = (await res.json()) as OmEntry | OmEntry[];
+    const zoneId = b.reading?.zoneId ?? (() => {
       try {
         const msg = b.attestation?.message ?? "";
         const body = JSON.parse(msg.includes("|") ? msg.slice(msg.indexOf("|") + 1) : msg) as { zoneId?: string };
-        return body.zoneId ?? "";
-      } catch { return ""; }
+        return body.zoneId;
+      } catch { return undefined; }
     })();
-    const zIdx = ZONE_ORDER.indexOf(zId);
-    const j: OmPayload = Array.isArray(raw) ? (raw[zIdx >= 0 ? zIdx : 0] ?? raw[0] ?? {}) : raw;
+    const pick = pickZoneEntry(raw, zoneId);
+    if (!pick.ok) return { ok: false, detail: t("c5Zone", { e: pick.error }), ...link };
     const expected = attestedMm ?? b.reading?.rainfallMm;
-    const threshold = b.reading?.thresholdMm ?? 2.0;
-
-    let fetchedMm: number | undefined;
-    const targetTime = b.reading?.replay?.hourLocal ?? b.reading?.observedAt;
-
-    if (j.hourly?.precipitation && Array.isArray(j.hourly.precipitation)) {
-      const times = j.hourly.time ?? [];
-      const vals = j.hourly.precipitation.map((v) => (typeof v === "number" ? v : 0));
-      if (targetTime && times.length === vals.length) {
-        const prefix = targetTime.slice(0, 13);
-        const idx = times.findIndex((tm) => tm.startsWith(prefix));
-        if (idx >= 0) fetchedMm = vals[idx];
-      }
-      if (fetchedMm === undefined && vals.length > 0) {
-        if (expected !== undefined) {
-          fetchedMm = vals.reduce((best, v) => (Math.abs(v - expected) < Math.abs(best - expected) ? v : best), vals[0]);
-        } else {
-          fetchedMm = vals[vals.length - 1];
-        }
-      }
-    }
-
-    if (fetchedMm === undefined && j.minutely_15?.precipitation && Array.isArray(j.minutely_15.precipitation)) {
-      const vals = j.minutely_15.precipitation.map((v) => (typeof v === "number" ? v : 0));
-      if (vals.length > 0) {
-        const candidates: number[] = [...vals];
-        for (let i = 0; i < vals.length - 1; i++) candidates.push(Number((vals[i] + vals[i + 1]).toFixed(2)));
-        for (let i = 0; i < vals.length - 3; i++) candidates.push(Number((vals[i] + vals[i + 1] + vals[i + 2] + vals[i + 3]).toFixed(2)));
-        if (expected !== undefined) {
-          fetchedMm = candidates.reduce((best, v) => (Math.abs(v - expected) < Math.abs(best - expected) ? v : best), candidates[0]);
-        } else {
-          fetchedMm = vals[vals.length - 1];
-        }
-      }
-    }
-
-    if (fetchedMm === undefined) {
-      return { ok: false, retry: true, detail: t("c5Err", { e: "No precipitation series in response" }), linkUrl: b.sourceUrl, linkLabel: t("vSourceLink") };
-    }
-
-    const fetchedStr = fetchedMm.toFixed(1);
-    const attestedStr = expected !== undefined ? expected.toFixed(1) : "—";
-    const consistent = expected === undefined
-      || Math.abs(fetchedMm - expected) <= Math.max(0.5, expected * 0.25)
-      || (fetchedMm >= threshold && expected >= threshold)
-      || (fetchedMm < threshold && expected < threshold);
-
-    return {
-      ok: consistent,
-      detail: consistent
-        ? t("c5Ok", { fetched: fetchedStr, attested: attestedStr })
-        : t("c5Mismatch", { fetched: fetchedStr, attested: attestedStr }),
-      linkUrl: b.sourceUrl,
-      linkLabel: t("vSourceLink"),
-    };
+    const cmp = compareRainfall(pick.entry, b.sourceUrl, b.reading, expected);
+    if (cmp.fetchedMm === undefined) return { ok: false, detail: t("c5Err", { e: cmp.error ?? "no data" }), ...link };
+    const vars = { fetched: cmp.fetchedMm.toFixed(2), attested: (cmp.attestedMm ?? 0).toFixed(2), at: cmp.at ?? "" };
+    return { ok: cmp.ok, detail: cmp.ok ? t("c5Ok", vars) : t("c5Mismatch", vars), ...link };
   } catch (e) {
-    return { ok: false, retry: true, detail: t("c5Err", { e: (e as Error).message }), linkUrl: b.sourceUrl, linkLabel: t("vSourceLink") };
+    return { ok: false, retry: true, detail: t("c5Err", { e: (e as Error).message }), ...link };
   }
 }
+
+const ckb = (sh: bigint) => (Number(sh) / 1e8).toLocaleString("en-US", { maximumFractionDigits: 2 });
 
 async function checkClaimTxBrowser(
   t: ReturnType<typeof useT>["t"],
@@ -126,6 +75,7 @@ async function checkClaimTxBrowser(
 ): Promise<CheckResult & { linkUrl?: string; linkLabel?: string }> {
   const txHash = b.claimTxHash!;
   const rpcUrl = import.meta.env.VITE_CKB_RPC_URL || "https://testnet.ckbapp.dev/";
+  const link = { linkUrl: txUrl(txHash), linkLabel: t("vClaimExplorer") };
   try {
     const res = await fetch(rpcUrl, {
       method: "POST",
@@ -134,42 +84,41 @@ async function checkClaimTxBrowser(
     });
     if (!res.ok) throw new Error("HTTP " + res.status);
     const j = (await res.json()) as {
-      result?: { tx_status?: { status?: string; block_number?: string } };
+      result?: { tx_status?: { status?: string; block_number?: string }; transaction?: { outputs?: ClaimTxOutput[] } };
       error?: { message?: string };
     };
     if (j.error) throw new Error(j.error.message ?? "RPC error");
     const status = j.result?.tx_status?.status;
     if (status !== "committed") {
-      return {
-        ok: false,
-        retry: true,
-        computed: txHash,
-        detail: t("c6NotCommitted", { s: status ?? "not found" }),
-        linkUrl: txUrl(txHash),
-        linkLabel: t("vClaimExplorer"),
-      };
+      return { ok: false, retry: true, computed: txHash, detail: t("c6NotCommitted", { s: status ?? "not found" }), ...link };
     }
     const blockNum = j.result?.tx_status?.block_number ? parseInt(j.result.tx_status.block_number, 16) : undefined;
+    const block = blockNum !== undefined ? blockNum.toLocaleString("en-US") : "committed";
+    // Soundness: a committed tx is not enough. Some output must be locked to the payoutLockHash bound in
+    // the signed attestation and carry at least the 65 CKB claim amount.
+    const expectedLock = b.payoutLockHash ?? parseAttestationMeta(b.attestation?.message).payoutLockHash;
+    const chk = verifyClaimTxOutputs(j.result?.transaction?.outputs, expectedLock, CLAIM_AMOUNT_SHANNONS);
+    if (!chk.ok) {
+      const detail = chk.reason === "no-lock-hash" ? t("c6NoLock")
+        : chk.reason === "capacity-too-low" ? t("c6LowCap", { got: ckb(chk.bestCapacityShannons ?? 0n), min: ckb(CLAIM_AMOUNT_SHANNONS) })
+        : t("c6LockBad", { lock: expectedLock ? short(expectedLock, 8) : "—" });
+      return { ok: false, block: blockNum, computed: txHash, detail: t("c6CommittedPrefix", { block }) + " " + detail, ...link };
+    }
     return {
       ok: true,
       block: blockNum,
-      computed: txHash,
+      computed: chk.outputLockHashes[chk.matchedIndex ?? 0],
       detail: t("c6Ok", {
-        block: blockNum !== undefined ? blockNum.toLocaleString("en-US") : "committed",
+        block,
+        amount: ckb(chk.matchedCapacityShannons ?? 0n),
+        i: chk.matchedIndex ?? 0,
+        lock: short(expectedLock ?? "", 8),
         addr: b.payoutAddress ? short(b.payoutAddress, 8) : "CKB L1",
       }),
-      linkUrl: txUrl(txHash),
-      linkLabel: t("vClaimExplorer"),
+      ...link,
     };
   } catch (e) {
-    return {
-      ok: false,
-      retry: true,
-      computed: txHash,
-      detail: t("c6Err", { e: (e as Error).message }),
-      linkUrl: txUrl(txHash),
-      linkLabel: t("vClaimExplorer"),
-    };
+    return { ok: false, retry: true, computed: txHash, detail: t("c6Err", { e: (e as Error).message }), ...link };
   }
 }
 
@@ -203,7 +152,7 @@ export function VerifyPanel({ id }: { id?: string }) {
     setRow(3, { state: "run" }); await wait(220);
     if (!b.attestation) setRow(3, { state: "na", res: { ok: true, detail: t("c4Open") } });
     else {
-      const r3 = await checkOracle(t, { message: b.attestation.message, signature: b.attestation.signature, pubkey: b.attestation.oraclePubkey, anchorPubkey: r2.oraclePubkey, policyId: b.policyId, paymentHash: b.paymentHash, outcome: pol?.outcome });
+      const r3 = await checkOracle(t, { message: b.attestation.message, signature: b.attestation.signature, pubkey: b.attestation.oraclePubkey, anchorPubkey: r2.oraclePubkey, policyId: b.policyId, paymentHash: b.paymentHash, outcome: pol?.outcome, payoutLockHash: b.payoutLockHash });
       setRow(3, { state: r3.ok ? "ok" : "no", res: r2.oraclePubkey || !r3.ok ? r3 : { ...r3, detail: r3.detail + " " + t("c4NoChainKey") } });
     }
     setRow(4, { state: "run" }); await wait(180);

@@ -52,6 +52,72 @@ const { bytesToHex, hexToBytes, concatBytes, utf8ToBytes } = await importFromWor
 
 if (ed.hashes) ed.hashes.sha512 = sha512;
 
+const { blake2b } = await importFromWorkspace(["@noble/hashes/blake2.js"]);
+
+const CLAIM_AMOUNT_SHANNONS = 6_500_000_000n; // 65 CKB
+const HASH_TYPES = { data: 0x00, type: 0x01, data1: 0x02, data2: 0x04 };
+
+/** CKB default hash: blake2b-256 with personalisation "ckb-default-hash". */
+function ckbBlake2b(bytes) {
+  return blake2b(bytes, { dkLen: 32, personalization: utf8ToBytes("ckb-default-hash") });
+}
+
+/** Molecule encoding of Script { code_hash: Byte32, hash_type: byte, args: Bytes }. */
+function moleculeEncodeScript(s) {
+  const codeHash = unh(s.code_hash);
+  if (codeHash.length !== 32) throw new Error("code_hash must be 32 bytes");
+  const ht = HASH_TYPES[s.hash_type] ?? (/^0x[0-9a-f]{2}$/i.test(s.hash_type) ? parseInt(s.hash_type, 16) : undefined);
+  if (ht === undefined) throw new Error("unknown hash_type " + s.hash_type);
+  const args = unh(s.args || "0x");
+  const argsField = new Uint8Array(4 + args.length);
+  new DataView(argsField.buffer).setUint32(0, args.length, true);
+  argsField.set(args, 4);
+  const header = 16;
+  const total = header + 32 + 1 + argsField.length;
+  const out = new Uint8Array(total);
+  const dv = new DataView(out.buffer);
+  dv.setUint32(0, total, true);
+  dv.setUint32(4, header, true);
+  dv.setUint32(8, header + 32, true);
+  dv.setUint32(12, header + 33, true);
+  out.set(codeHash, header);
+  out[header + 32] = ht;
+  out.set(argsField, header + 33);
+  return out;
+}
+
+function scriptLockHash(s) {
+  return h(ckbBlake2b(moleculeEncodeScript(s)));
+}
+
+/**
+ * Check #6 predicate over result.transaction.outputs: passes only if some output is locked to
+ * expectedLockHash AND carries at least minCapacityShannons.
+ */
+function verifyClaimTxOutputs(outputs, expectedLockHash, minCapacityShannons = CLAIM_AMOUNT_SHANNONS) {
+  const outputLockHashes = [];
+  if (!expectedLockHash || !/^(0x)?[0-9a-f]{64}$/i.test(String(expectedLockHash).trim())) {
+    return { ok: false, reason: "no-lock-hash", outputLockHashes };
+  }
+  if (!Array.isArray(outputs) || outputs.length === 0) return { ok: false, reason: "no-outputs", outputLockHashes };
+  const want = "0x" + String(expectedLockHash).trim().toLowerCase().replace(/^0x/, "");
+  let sawLock = false;
+  let best;
+  for (let i = 0; i < outputs.length; i++) {
+    let lh;
+    try { lh = scriptLockHash(outputs[i].lock); } catch { outputLockHashes.push("invalid"); continue; }
+    outputLockHashes.push(lh);
+    if (lh !== want) continue;
+    sawLock = true;
+    const cap = BigInt(outputs[i].capacity);
+    if (best === undefined || cap > best) best = cap;
+    if (cap >= minCapacityShannons) return { ok: true, reason: "ok", matchedIndex: i, matchedCapacityShannons: cap, outputLockHashes };
+  }
+  return { ok: false, reason: sawLock ? "capacity-too-low" : "lock-mismatch", bestCapacityShannons: best, outputLockHashes };
+}
+
+const ckbAmount = (sh) => (Number(sh) / 1e8).toLocaleString("en-US", { maximumFractionDigits: 2 });
+
 const h = (b) => "0x" + bytesToHex(b);
 const unh = (s) => hexToBytes(s.startsWith("0x") ? s.slice(2) : s);
 
@@ -102,47 +168,60 @@ function parseAttestationMessage(message) {
   return { version, payload };
 }
 
+const RAIN_TOLERANCE_MM = 0.05;
+const round2 = (v) => Math.round(v * 100) / 100;
+const num = (v) => (typeof v === "number" ? v : 0);
+
+/** Strict zone selection: multi-zone arrays follow ZONE_ORDER (== server ZONES); no fallback to another zone. */
+function pickZoneEntry(data, zoneId) {
+  if (!Array.isArray(data)) return { ok: true, entry: data ?? {} };
+  if (!zoneId) return { ok: false, error: "policy zone unknown; cannot select its Open-Meteo series" };
+  const idx = ZONE_ORDER.indexOf(zoneId);
+  if (idx < 0) return { ok: false, error: "unknown zone " + zoneId };
+  if (idx >= data.length || !data[idx]) return { ok: false, error: "Open-Meteo response has no series for zone " + zoneId };
+  return { ok: true, entry: data[idx] };
+}
+
 async function verifyOpenMeteoRainfall(sourceUrl, attestedPayload, reading) {
   const res = await fetch(sourceUrl, { signal: AbortSignal.timeout(20_000) });
-  if (!res.ok) throw new Error(`Open-Meteo HTTP ${res.status}`);
+  if (!res.ok) throw new Error("Open-Meteo HTTP " + res.status);
   const data = await res.json();
-  const arr = Array.isArray(data) ? data : [data];
-  const zoneIdx = Math.max(0, ZONE_ORDER.indexOf(attestedPayload.zoneId));
-  const entry = arr[zoneIdx] ?? arr[0];
-  if (!entry) throw new Error("Empty Open-Meteo response");
+  const zoneId = attestedPayload.zoneId ?? reading?.zoneId;
+  const pick = pickZoneEntry(data, zoneId);
+  if (!pick.ok) return { ok: false, detail: pick.error };
+  const entry = pick.entry;
+  const attested = Number(attestedPayload.rainfallMm);
+  if (!Number.isFinite(attested)) return { ok: false, detail: "attested rainfall missing" };
+  const isArchive =
+    sourceUrl.includes("archive-api.open-meteo.com") || !!reading?.replay ||
+    reading?.source === "open-meteo-archive" || reading?.source === "archive";
 
-  // Archive replay: wettest hour of the archived day (or matching replay.hourLocal)
-  if (sourceUrl.includes("archive-api.open-meteo.com") || entry.hourly?.precipitation) {
+  if (isArchive) {
+    // Archive replay: the hourly value at the attested hour of this zone. No peak/closest-value fallback.
     const times = entry.hourly?.time ?? [];
-    const precip = (entry.hourly?.precipitation ?? []).map(Number);
-    if (reading?.replay?.hourLocal) {
-      const idx = times.indexOf(reading.replay.hourLocal);
-      if (idx >= 0) {
-        const fetched = Math.round(precip[idx] * 100) / 100;
-        const match = Math.abs(fetched - Number(attestedPayload.rainfallMm)) < 0.05;
-        return {
-          ok: match,
-          detail: `archive ${reading.replay.hourLocal} = ${fetched} mm (attested ${attestedPayload.rainfallMm} mm)`,
-        };
-      }
-    }
-    const maxRain = Math.round(Math.max(...precip) * 100) / 100;
-    const match = Math.abs(maxRain - Number(attestedPayload.rainfallMm)) < 0.05;
-    return {
-      ok: match,
-      detail: `archive peak = ${maxRain} mm (attested ${attestedPayload.rainfallMm} mm)`,
-    };
+    const precip = entry.hourly?.precipitation ?? [];
+    const at = String(reading?.replay?.hourLocal ?? reading?.observedAt ?? "").slice(0, 16);
+    if (!at) return { ok: false, detail: "attested hour unknown" };
+    const idx = times.findIndex((tm) => String(tm).slice(0, 16) === at);
+    if (idx < 0 || idx >= precip.length) return { ok: false, detail: "hour " + at + " not in the archive response" };
+    const fetched = round2(num(precip[idx]));
+    const match = Math.abs(fetched - attested) < RAIN_TOLERANCE_MM;
+    return { ok: match, detail: zoneId + " archive " + at + " = " + fetched + " mm (attested " + attested + " mm, tol < 0.05)" };
   }
 
-  // Live forecast endpoint: verify fetched response is valid and numeric
-  const vals = (entry.minutely_15?.precipitation ?? []).map(Number);
-  const last4 = vals.slice(-4);
-  const fetched = Math.round(last4.reduce((a, b) => a + b, 0) * 100) / 100;
-  const match = Math.abs(fetched - Number(attestedPayload.rainfallMm)) < 0.5;
-  return {
-    ok: match,
-    detail: `live forecast = ${fetched} mm (attested ${attestedPayload.rainfallMm} mm)`,
-  };
+  // Live forecast: the server's last-hour rule = sum of the four 15-min slots ending at observedAt.
+  const times = entry.minutely_15?.time ?? [];
+  const vals = entry.minutely_15?.precipitation ?? [];
+  const at = String(reading?.observedAt ?? "").slice(0, 16);
+  if (!at) return { ok: false, detail: "attested observation time unknown" };
+  const idx = times.findIndex((tm) => String(tm).slice(0, 16) === at);
+  if (idx < 0) return { ok: false, detail: zoneId + " observation " + at + " has rolled out of the live Open-Meteo window; cannot re-derive" };
+  if (idx < 3) return { ok: false, detail: "not enough 15-minute slots before " + at };
+  let sum = 0;
+  for (let i = idx - 3; i <= idx; i++) sum += num(vals[i]);
+  const fetched = round2(sum);
+  const match = Math.abs(fetched - attested) < RAIN_TOLERANCE_MM;
+  return { ok: match, detail: zoneId + " live hour ending " + at + " = " + fetched + " mm (attested " + attested + " mm, tol < 0.05)" };
 }
 
 function printTable(policyId, status, baseUrl, rows) {
@@ -274,16 +353,25 @@ async function main() {
     const verifyKey = onChainPubkey || att.oraclePubkey;
     const sigOk = await ed.verifyAsync(unh(att.signature), utf8ToBytes(att.message), unh(verifyKey));
     let bindingOk = true;
-    if (parsedAtt.version === "PAYUNG-ATTEST-v2" && inputs.payoutLockHash) {
-      bindingOk = parsedAtt.payload.payoutLockHash === inputs.payoutLockHash;
+    if (parsedAtt.version === "PAYUNG-ATTEST-v2") {
+      // v2 binds the rider payout lock: the signed payoutLockHash must exist and equal the policy's.
+      bindingOk =
+        !!inputs.payoutLockHash &&
+        !!parsedAtt.payload.payoutLockHash &&
+        String(parsedAtt.payload.payoutLockHash).toLowerCase() === String(inputs.payoutLockHash).toLowerCase();
+    } else if (inputs.payoutLockHash) {
+      bindingOk = false; // policy is bound to a payout lock but the attestation is not v2
     }
-    const ok = sigOk && bindingOk;
+    const namedOk =
+      parsedAtt.payload.policyId === policyId &&
+      String(parsedAtt.payload.paymentHash).toLowerCase() === String(inputs.paymentHash).toLowerCase();
+    const ok = sigOk && bindingOk && namedOk;
     rows.push({
       name: "4. Ed25519 Attestation",
       ok,
       detail: ok
-        ? `${parsedAtt.version} valid (${parsedAtt.payload.outcome}, ${parsedAtt.payload.rainfallMm} mm)`
-        : `sigOk=${sigOk}, bindingOk=${bindingOk}`,
+        ? parsedAtt.version + " valid (" + parsedAtt.payload.outcome + ", " + parsedAtt.payload.rainfallMm + " mm" + (parsedAtt.version === "PAYUNG-ATTEST-v2" ? ", payoutLockHash " + String(inputs.payoutLockHash).slice(0, 14) + "... bound" : "") + ")"
+        : "sigOk=" + sigOk + ", bindingOk=" + bindingOk + ", namedOk=" + namedOk,
     });
   } catch (e) {
     rows.push({ name: "4. Ed25519 Attestation", ok: false, detail: String(e.message || e) });
@@ -303,21 +391,29 @@ async function main() {
     rows.push({ name: "5. Open-Meteo Rainfall", ok: false, detail: String(e.message || e) });
   }
 
-  // 6. Optional CKB L1 Payout Claim Transaction
+  // 6. Optional CKB L1 Payout Claim Transaction: committed AND an output locked to payoutLockHash with >= 65 CKB
   if (inputs.claimTxHash) {
     try {
       const txRes = await ckbRpc("get_transaction", [inputs.claimTxHash]);
-      const committed = txRes?.tx_status?.status === "committed";
-      const out0Cap = txRes?.transaction?.outputs?.[0]?.capacity
-        ? Number(BigInt(txRes.transaction.outputs[0].capacity)) / 1e8
-        : null;
-      rows.push({
-        name: "6. CKB L1 Payout Claim",
-        ok: committed,
-        detail: committed
-          ? `committed ${inputs.claimTxHash.slice(0, 18)}... (${out0Cap !== null ? out0Cap + " CKB" : "verified"})`
-          : `status=${txRes?.tx_status?.status ?? "not found"}`,
-      });
+      const status6 = txRes?.tx_status?.status;
+      if (status6 !== "committed") {
+        rows.push({ name: "6. CKB L1 Payout Claim", ok: false, detail: "status=" + (status6 ?? "not found") });
+      } else {
+        const expectedLock = inputs.payoutLockHash ?? parsedAtt?.payload?.payoutLockHash;
+        const chk = verifyClaimTxOutputs(txRes?.transaction?.outputs, expectedLock, CLAIM_AMOUNT_SHANNONS);
+        const blk = txRes?.tx_status?.block_number ? Number(BigInt(txRes.tx_status.block_number)) : "?";
+        let detail;
+        if (chk.ok) {
+          detail = "committed block #" + blk + "; output " + chk.matchedIndex + " lock " + expectedLock.slice(0, 14) + "... == payoutLockHash, " + ckbAmount(chk.matchedCapacityShannons) + " CKB >= 65";
+        } else if (chk.reason === "capacity-too-low") {
+          detail = "committed, but output locked to payoutLockHash holds " + ckbAmount(chk.bestCapacityShannons) + " CKB < 65 CKB";
+        } else if (chk.reason === "no-lock-hash") {
+          detail = "committed, but policy has no bound payoutLockHash";
+        } else {
+          detail = "committed, but no output lock matches payoutLockHash " + String(expectedLock).slice(0, 14) + "... (outputs: " + chk.outputLockHashes.map((x) => x.slice(0, 14) + "...").join(", ") + ")";
+        }
+        rows.push({ name: "6. CKB L1 Payout Claim", ok: chk.ok, detail });
+      }
     } catch (e) {
       rows.push({ name: "6. CKB L1 Payout Claim", ok: false, detail: String(e.message || e) });
     }
