@@ -5,7 +5,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://payung-tunnel.onrender.com/api/:path*"
+      "destination": "https://payung-backend-mezx.onrender.com/api/:path*"
     },
     {
       "source": "/(.*)",
