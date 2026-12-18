@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, CloudRain, Sun, Timer, Zap, ShieldCheck, CloudLightning } from "lucide-react";
+import { ArrowRight, CloudRain, Sun, Timer, Zap, ShieldCheck, CloudLightning, Wallet, Fingerprint, ExternalLink, CheckCircle2, X } from "lucide-react";
 import { useData } from "../lib/data";
 import { useT, type Key } from "../lib/i18n";
-import { ApiError, buyPolicy, refusalDemo, resolvePolicy, type Policy, type RpcEvent, type WindowMode } from "../lib/api";
+import { ApiError, buyPolicy, claimPolicy, refusalDemo, resolvePolicy, type Policy, type RpcEvent, type WindowMode } from "../lib/api";
 import { ZoneCard } from "./ZoneCard";
 import { HoldLockViz, type LockPhase } from "../components/HoldLockViz";
 import { ActionTheatre } from "../components/ActionTheatre";
@@ -10,9 +10,11 @@ import { PolicyReceipt } from "../components/Receipt";
 import { RpcTrace } from "../components/RpcTrace";
 import { Stamp } from "../components/Stamp";
 import { fmtCkb, fmtMm, fmtRange, fmtReplayHour } from "../lib/format";
-import { short } from "../lib/recorded";
+import { short, txUrl } from "../lib/recorded";
 import { Offline } from "./Offline";
 import { SeamlessArt } from "../components/hairline/SeamlessArt";
+
+const isValidCkt = (v: string) => /^ckt1[0-9a-z]{20,}$/i.test(v.trim());
 
 const MODES: { id: WindowMode; title: Key; desc: Key; icon: typeof CloudRain; judge?: boolean; live: boolean }[] = [
   { id: "live_30m", title: "modeLive", desc: "modeLiveD", icon: Timer, live: true },
@@ -32,6 +34,13 @@ export function CoverJourney() {
   const [trace, setTrace] = useState<RpcEvent[]>([]);
   const [refusal, setRefusal] = useState<{ busy: boolean; err?: ApiError | null }>();
   const [now, setNow] = useState(Date.now());
+  const [payoutAddr, setPayoutAddr] = useState("");
+  const [claimAddr, setClaimAddr] = useState("");
+  const [joyBusy, setJoyBusy] = useState(false);
+  const [joyNote, setJoyNote] = useState<string>();
+  const [claimBusy, setClaimBusy] = useState(false);
+  const [claimErr, setClaimErr] = useState<string>();
+  const [claimExplorerUrl, setClaimExplorerUrl] = useState<string>();
   const resolving = useRef(false);
   const zone = zones.find((z) => z.id === zoneId);
   const modeDef = MODES.find((m) => m.id === mode)!;
@@ -60,13 +69,87 @@ export function CoverJourney() {
     { label: t("res3"), detail: t("res3d") }, { label: t("res4"), detail: "" },
   ];
 
+  async function fillWithJoyId(target: "buy" | "claim") {
+    setJoyBusy(true);
+    setJoyNote(undefined);
+    try {
+      const { connect } = await import("@joyid/ckb");
+      const auth = await connect({
+        name: "Payung",
+        joyidAppURL: "https://testnet.joyid.dev",
+      });
+      if (auth?.address) {
+        if (target === "buy") {
+          setPayoutAddr(auth.address);
+          setClaimAddr(auth.address);
+        } else {
+          setClaimAddr(auth.address);
+          setClaimErr(undefined);
+        }
+      } else {
+        setJoyNote(t("walletJoyIdCancel"));
+      }
+    } catch {
+      setJoyNote(t("walletJoyIdCancel"));
+    } finally {
+      setJoyBusy(false);
+    }
+  }
+
+  async function claimL1() {
+    if (!policy) return;
+    const addr = (claimAddr || policy.payoutAddress || payoutAddr).trim();
+    if (!addr) {
+      setClaimErr(t("claimNeedAddr"));
+      return;
+    }
+    if (!isValidCkt(addr)) {
+      setClaimErr(t("walletHintBad"));
+      return;
+    }
+    setClaimBusy(true);
+    setClaimErr(undefined);
+    try {
+      const res = await claimPolicy(policy.id, addr);
+      const updated: Policy = {
+        ...policy,
+        claimTxHash: res.claimTxHash,
+        payoutAddress: res.payoutAddress,
+        payoutLockHash: res.payoutLockHash,
+        claimedAt: res.claimedAt,
+      };
+      setPolicy(updated);
+      upsert(updated);
+      setClaimExplorerUrl(res.explorerUrl);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409 && e.code === "ALREADY_CLAIMED") {
+        const body = (e.body ?? {}) as { claimTxHash?: string; explorerUrl?: string };
+        if (body.claimTxHash) {
+          const updated: Policy = { ...policy, claimTxHash: body.claimTxHash };
+          setPolicy(updated);
+          upsert(updated);
+          if (body.explorerUrl) setClaimExplorerUrl(body.explorerUrl);
+          setClaimBusy(false);
+          return;
+        }
+      }
+      setClaimErr(err(e));
+    } finally {
+      setClaimBusy(false);
+    }
+  }
+
   async function buy() {
     if (!zone) return;
     setPolicy(undefined); setTrace([]); resolving.current = false;
+    setClaimErr(undefined); setClaimExplorerUrl(undefined);
     setAction({ kind: "buy", startedAt: Date.now(), done: false });
+    const addr = payoutAddr.trim();
     try {
-      const r = await buyPolicy(zone.id, mode);
+      const r = await buyPolicy(zone.id, mode, undefined, addr || undefined);
       setPolicy(r.policy); upsert(r.policy); setTrace(r.trace);
+      if (r.policy.payoutAddress) setClaimAddr(r.policy.payoutAddress);
+      else if (addr) setClaimAddr(addr);
       setAction((a) => a && { ...a, done: true });
       if (r.policy.isReplay) setTimeout(() => resolve(r.policy), 1200);
     } catch (e) { setAction((a) => a && { ...a, error: err(e) }); }
@@ -140,6 +223,42 @@ export function CoverJourney() {
               );
             })}
           </div>
+          <details className="pg-wallet-box">
+            <summary className="pg-wallet-box__sum">
+              <Wallet size={15} />
+              <span>{t("walletToggle")}</span>
+              {payoutAddr.trim() && isValidCkt(payoutAddr) && <span className="pg-wallet-pill mono">{short(payoutAddr.trim(), 6)}</span>}
+            </summary>
+            <div className="pg-wallet-box__body">
+              <p className="pg-wallet-box__sub">{t("walletSub")}</p>
+              <div className="pg-wallet-row">
+                <input
+                  type="text"
+                  className="pg-wallet-input mono"
+                  value={payoutAddr}
+                  onChange={(e) => { setPayoutAddr(e.target.value); setJoyNote(undefined); }}
+                  placeholder={t("walletPlaceholder")}
+                  spellCheck={false}
+                  autoComplete="off"
+                  aria-label={t("walletToggle")}
+                />
+                <button type="button" className="pg-btn pg-btn--ghost pg-btn--sm" onClick={() => fillWithJoyId("buy")} disabled={joyBusy}>
+                  <Fingerprint size={15} /> {joyBusy ? t("walletJoyIdBusy") : t("walletJoyId")}
+                </button>
+                {payoutAddr && (
+                  <button type="button" className="pg-btn pg-btn--ghost pg-btn--sm" onClick={() => { setPayoutAddr(""); setJoyNote(undefined); }} aria-label={t("walletClear")}>
+                    <X size={14} />
+                  </button>
+                )}
+              </div>
+              {payoutAddr.trim() && (
+                <p className={"pg-wallet-hint " + (isValidCkt(payoutAddr) ? "is-ok" : "is-bad")}>
+                  {isValidCkt(payoutAddr) ? t("walletHintOk") : t("walletHintBad")}
+                </p>
+              )}
+              {joyNote && <p className="pg-wallet-hint">{joyNote}</p>}
+            </div>
+          </details>
           <div className="pg-buy">
             <div className="pg-buy__sum">
               <span>{zone ? zone.name : t("pickZoneFirst")}{zone?.rainProbPct != null && " · " + t("probNext", { p: Math.round(zone.rainProbPct) })}</span>
@@ -181,6 +300,48 @@ export function CoverJourney() {
               : t("fDryP")}</p>
             <p>{t("fRainLine", { mm: fmtMm(policy.observedMm), th: fmtMm(policy.thresholdMm) })}{policy.reading?.replay ? ", " + t("fFromArchive", { when: fmtReplayHour(policy.reading.replay.hourLocal) }) : ""}.</p>
           </header>
+
+          {policy.status === "paid" && (
+            policy.claimTxHash ? (
+              <div className="pg-claim-card is-claimed">
+                <div className="pg-claim-card__top">
+                  <span className="pg-claim-badge"><CheckCircle2 size={16} /> {t("claimDoneBadge")}</span>
+                  {policy.payoutAddress && <span className="mono pg-claim-addr">{short(policy.payoutAddress, 8)}</span>}
+                </div>
+                <a className="pg-claim-link mono" href={claimExplorerUrl || txUrl(policy.claimTxHash)} target="_blank" rel="noreferrer">
+                  {t("claimExplorer")} ({short(policy.claimTxHash, 8)}) <ExternalLink size={14} />
+                </a>
+              </div>
+            ) : (
+              <div className="pg-claim-card">
+                <div className="pg-claim-card__h">
+                  <strong>{t("claimTitle")}</strong>
+                  <p>{t("claimSub")}</p>
+                </div>
+                <div className="pg-wallet-row">
+                  <input
+                    type="text"
+                    className="pg-wallet-input mono"
+                    value={claimAddr}
+                    onChange={(e) => { setClaimAddr(e.target.value); setClaimErr(undefined); }}
+                    placeholder={t("walletPlaceholder")}
+                    spellCheck={false}
+                    autoComplete="off"
+                    aria-label={t("claimTitle")}
+                  />
+                  <button type="button" className="pg-btn pg-btn--ghost pg-btn--sm" onClick={() => fillWithJoyId("claim")} disabled={joyBusy || claimBusy}>
+                    <Fingerprint size={15} /> {joyBusy ? t("walletJoyIdBusy") : t("walletJoyId")}
+                  </button>
+                  <button type="button" className="pg-btn pg-btn--primary" onClick={claimL1} disabled={claimBusy}>
+                    {claimBusy ? t("claimBusy") : t("claimBtn")}
+                  </button>
+                </div>
+                {claimErr && <p className="pg-warn">{claimErr}</p>}
+                {joyNote && <p className="pg-wallet-hint">{joyNote}</p>}
+              </div>
+            )
+          )}
+
           <PolicyReceipt policy={policy} action={<a className="pg-btn pg-btn--primary" href={"#/app/verify/" + encodeURIComponent(policy.id)}>{t("verifyThis")} <ArrowRight size={16} /></a>} />
         </section>
       )}

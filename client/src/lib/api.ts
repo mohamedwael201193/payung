@@ -63,6 +63,7 @@ type RawPolicy = {
   premiumPaymentHash: string | null; lockedAt: string | null; lockLatencyMs: number | null; resolvedAt: string | null;
   outcome: "RAIN" | "DRY" | null; reading: WeatherReading | null; settledInMs: number | null; preimage: string | null;
   attestation: Attestation | null; isReplay: boolean; pinned: boolean; note?: string;
+  payoutAddress?: string | null; payoutLockHash?: string | null; claimTxHash?: string | null; claimedAt?: string | null;
 };
 
 /* ---------- Health ---------- */
@@ -105,6 +106,7 @@ export type Policy = {
   windowStart: string; windowEnd: string; premiumCkb: number; payoutCkb: number; thresholdMm: number; observedMm?: number; reading: WeatherReading | null;
   paymentHash: string; preimage?: string; premiumHash?: string; settleLatencyMs?: number; lockLatencyMs?: number; anchorTx: string; merkleRoot: string;
   createdAt: string; resolvedAt?: string; pinned: boolean; lockedAt?: string; outcome?: "RAIN" | "DRY"; attestation: Attestation | null; note?: string;
+  payoutAddress?: string | null; payoutLockHash?: string | null; claimTxHash?: string | null; claimedAt?: string | null;
 };
 const statusOf = (s: ServerStatus): PolicyStatus => (s === "PAID" ? "paid" : s === "CANCELLED" ? "cancelled" : s === "VOID" ? "failed" : "active");
 export function normPolicy(p: RawPolicy): Policy {
@@ -115,12 +117,25 @@ export function normPolicy(p: RawPolicy): Policy {
     premiumHash: p.premiumPaymentHash ?? undefined, settleLatencyMs: p.settledInMs ?? undefined, lockLatencyMs: p.lockLatencyMs ?? undefined,
     anchorTx: p.anchorTxHash, merkleRoot: p.merkleRoot, createdAt: p.createdAt, resolvedAt: p.resolvedAt ?? undefined,
     pinned: !!p.pinned, lockedAt: p.lockedAt ?? undefined, outcome: p.outcome ?? undefined, attestation: p.attestation, note: p.note,
+    payoutAddress: p.payoutAddress ?? null, payoutLockHash: p.payoutLockHash ?? null,
+    claimTxHash: p.claimTxHash ?? null, claimedAt: p.claimedAt ?? null,
   };
 }
 export async function getPolicies(): Promise<Policy[]> { const d = await req<{ policies: RawPolicy[] }>("GET", "/api/policies"); return d.policies.map(normPolicy); }
-export async function buyPolicy(zoneId: string, windowMode: WindowMode, riderName?: string): Promise<{ policy: Policy; trace: RpcEvent[] }> {
-  const d = await req<{ policy: RawPolicy; rpcTrace: RpcEvent[] }>("POST", "/api/policies/buy", { zoneId, windowMode, riderName });
+export async function buyPolicy(zoneId: string, windowMode: WindowMode, riderName?: string, payoutAddress?: string): Promise<{ policy: Policy; trace: RpcEvent[] }> {
+  const payload: { zoneId: string; windowMode: WindowMode; riderName?: string; payoutAddress?: string } = { zoneId, windowMode };
+  if (riderName) payload.riderName = riderName;
+  if (payoutAddress && payoutAddress.trim()) payload.payoutAddress = payoutAddress.trim();
+  const d = await req<{ policy: RawPolicy; rpcTrace: RpcEvent[] }>("POST", "/api/policies/buy", payload);
   return { policy: normPolicy(d.policy), trace: d.rpcTrace ?? [] };
+}
+export type ClaimResponse = {
+  ok: true; policyId: string; claimTxHash: string; explorerUrl: string;
+  amountCkb: number; payoutAddress: string; payoutLockHash: string; claimedAt: string;
+};
+export async function claimPolicy(id: string, payoutAddress?: string): Promise<ClaimResponse> {
+  const body = payoutAddress && payoutAddress.trim() ? { payoutAddress: payoutAddress.trim() } : {};
+  return req<ClaimResponse>("POST", "/api/policies/" + encodeURIComponent(id) + "/claim", body);
 }
 /** Judge test: asks the server to evaluate the already-raining refusal on a real archived monsoon reading. Expected answer: 409. */
 export async function refusalDemo(zoneId: string): Promise<ApiError | null> {
@@ -140,11 +155,14 @@ export type VerifyBundle = {
   leaf: string; proof: MerkleStep[]; root: string; leafScheme: string; nodeScheme: string;
   anchorTx: string; anchorExplorer: string; anchorOutputIndex: number; anchorLayout: string;
   attestation: Attestation | null; howToVerify: string[]; raw: unknown;
+  payoutAddress?: string | null; payoutLockHash?: string | null; claimTxHash?: string | null; claimedAt?: string | null;
+  reading?: WeatherReading | null;
 };
 export async function getVerify(id: string): Promise<VerifyBundle> {
   const d = await req<{ policyId: string; status: ServerStatus; checks: VerifyBundle["serverChecks"]; howToVerify: string[];
     inputs: { preimage: string | null; paymentHash: string; hubInvoice: string | null; lockedAt: string | null; sourceUrl: string | null; merkleLeaf: string; merkleProof: MerkleStep[]; merkleRoot: string; leafScheme: string; nodeScheme: string;
-      anchor: { txHash: string; explorerUrl: string; outputIndex: number; cellDataHex: string | null; dataLayout: string }; attestation: Attestation | null } }>("GET", "/api/verify/" + encodeURIComponent(id));
+      anchor: { txHash: string; explorerUrl: string; outputIndex: number; cellDataHex: string | null; dataLayout: string }; attestation: Attestation | null;
+      payoutAddress?: string | null; payoutLockHash?: string | null; claimTxHash?: string | null; claimedAt?: string | null; reading?: WeatherReading | null } }>("GET", "/api/verify/" + encodeURIComponent(id));
   const i = d.inputs;
   return {
     policyId: d.policyId, status: statusOf(d.status), serverChecks: d.checks, preimage: i.preimage ?? undefined, paymentHash: i.paymentHash,
@@ -152,8 +170,22 @@ export async function getVerify(id: string): Promise<VerifyBundle> {
     leaf: i.merkleLeaf, proof: i.merkleProof, root: i.merkleRoot, leafScheme: i.leafScheme, nodeScheme: i.nodeScheme,
     anchorTx: i.anchor.txHash, anchorExplorer: i.anchor.explorerUrl, anchorOutputIndex: i.anchor.outputIndex, anchorLayout: i.anchor.dataLayout,
     attestation: i.attestation, howToVerify: d.howToVerify ?? [], raw: d,
+    payoutAddress: i.payoutAddress ?? null, payoutLockHash: i.payoutLockHash ?? null,
+    claimTxHash: i.claimTxHash ?? null, claimedAt: i.claimedAt ?? null,
+    reading: i.reading ?? null,
   };
 }
+
+/* ---------- Protocol stats ---------- */
+export type ProtocolStats = {
+  totalPolicies: number; livePolicies: number; replayPolicies: number;
+  paidPolicies: number; cancelledPolicies: number; activePolicies: number;
+  totalSettledCkb: number; l1ClaimsCount: number;
+  p50SettleMs: number | null; p95SettleMs: number | null;
+  channelCapacityCkb: number | null; hubLocalCkb: number | null; insurerLocalCkb: number | null;
+  anchorSlotsUsed: number; anchorSlotsTotal: number;
+};
+export const getStats = () => req<ProtocolStats>("GET", "/api/stats");
 
 /* ---------- Protocol inspector ---------- */
 export async function getInspector(limit = 60): Promise<{ events: RpcEvent[]; total: number }> { return req("GET", "/api/protocol-inspector?limit=" + limit); }

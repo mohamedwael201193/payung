@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ExternalLink, ChevronRight } from "lucide-react";
-import { getInspector, onApiLog, type RpcEvent, type LogEntry } from "../lib/api";
+import { getInspector, getStats, onApiLog, type RpcEvent, type LogEntry, type ProtocolStats } from "../lib/api";
 import { useData } from "../lib/data";
 import { fmtCkb, fmtDateTime } from "../lib/format";
 import { RECORDED, short, txUrl } from "../lib/recorded";
@@ -30,10 +30,17 @@ export function Inspector() {
   const [err, setErr] = useState<string>();
   const [log, setLog] = useState<LogEntry[]>([]);
   const [filter, setFilter] = useState<"fiber" | "all" | "weather">("fiber");
+  const [stats, setStats] = useState<ProtocolStats | null>(null);
   useEffect(() => onApiLog(setLog), []);
   useEffect(() => {
     let alive = true;
-    const load = async () => { try { const x = await getInspector(40); if (alive) { setEvents(x.events); setTotal(x.total); setErr(undefined); } } catch (e) { if (alive) setErr((e as Error).message); } };
+    const load = async () => {
+      try {
+        const x = await getInspector(40);
+        if (alive) { setEvents(x.events); setTotal(x.total); setErr(undefined); }
+      } catch (e) { if (alive) setErr((e as Error).message); }
+      getStats().then((s) => { if (alive) setStats(s); }).catch(() => { /* graceful fallback */ });
+    };
     load(); const i = setInterval(load, 4000);
     return () => { alive = false; clearInterval(i); };
   }, []);
@@ -62,6 +69,44 @@ export function Inspector() {
         <SrcTag kind={err ? "offline" : "live"} />
       </header>
       {err && <p className="pg-warn">{t("inspErr", { e: err })}</p>}
+      {stats && (
+        <Brackets className="pg-panel pg-stats-bar">
+          <div className="pg-stats-bar__h">
+            <h3>{t("inspStatsH")}</h3>
+            <span className="mono pg-stats-bar__tag">GET /api/stats</span>
+          </div>
+          <div className="pg-stats-grid">
+            <div className="pg-stat-cell">
+              <span>{t("inspStatPolicies")}</span>
+              <strong className="mono">{stats.livePolicies} / {stats.replayPolicies}</strong>
+            </div>
+            <div className="pg-stat-cell">
+              <span>{t("inspStatOutcomes")}</span>
+              <strong className="mono">{stats.paidPolicies} / {stats.cancelledPolicies}</strong>
+            </div>
+            <div className="pg-stat-cell">
+              <span>{t("inspStatLatency")}</span>
+              <strong className="mono">
+                {stats.p50SettleMs != null ? Math.round(stats.p50SettleMs) + " ms" : "—"}
+                {" / "}
+                {stats.p95SettleMs != null ? Math.round(stats.p95SettleMs) + " ms" : "—"}
+              </strong>
+            </div>
+            <div className="pg-stat-cell">
+              <span>{t("inspStatSettled")}</span>
+              <strong className="mono">{fmtCkb(stats.totalSettledCkb)}</strong>
+            </div>
+            <div className="pg-stat-cell">
+              <span>{t("inspStatClaims")}</span>
+              <strong className="mono">{stats.l1ClaimsCount}</strong>
+            </div>
+            <div className="pg-stat-cell">
+              <span>{t("inspStatSlots")}</span>
+              <strong className="mono">{stats.anchorSlotsUsed} / {stats.anchorSlotsTotal}</strong>
+            </div>
+          </div>
+        </Brackets>
+      )}
       <div className="pg-insp__grid">
         <div className="pg-insp__col">
           <Brackets className="pg-panel">

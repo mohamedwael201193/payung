@@ -22,6 +22,7 @@ import { Glyph } from "../components/Glyph";
 import { Logo } from "../components/Logo";
 import { LangSwitch, useT } from "../lib/i18n";
 import { useData, pinnedPair } from "../lib/data";
+import { getStats, type ProtocolStats } from "../lib/api";
 import { fmtCkb } from "../lib/format";
 import { onAnchorClick } from "../lib/route";
 
@@ -32,6 +33,7 @@ export function Landing() {
   const { paid } = pinnedPair(policies);
   const [scrolled, setScrolled] = useState(false);
   const [simMode, setSimMode] = useState<SimScenario>("monsoon");
+  const [stats, setStats] = useState<ProtocolStats | null>(null);
   const bp = useBlueprintStage();
   const activeStage = BLUEPRINT_STAGES[bp.stage];
 
@@ -41,6 +43,18 @@ export function Landing() {
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
+
+  useEffect(() => {
+    let alive = true;
+    const load = () => {
+      getStats().then((s) => { if (alive) setStats(s); }).catch(() => { /* graceful fallback */ });
+    };
+    load();
+    const id = setInterval(load, 15000);
+    return () => { alive = false; clearInterval(id); };
+  }, []);
+
+  const verifyHref = paid?.id ? "#/app/verify/" + encodeURIComponent(paid.id) : "#/app/verify";
 
   return (
     <div id="top" className="pg-landing">
@@ -70,8 +84,8 @@ export function Landing() {
           <BlurSplitHeading text={t("h1a")} accent={t("h1b")} as="h1" className="pg-hero-sky__h1" />
           <p className="pg-hero-sky__sub">{t("sub")}</p>
           <div className="pg-hero-sky__cta">
-            <a className="pg-btn pg-btn--white pg-btn--lg" href="#/app">{t("ctaCover")} <ArrowRight size={18} /></a>
-            <a className="pg-btn pg-btn--glass pg-btn--lg" href={"#/app/verify/" + encodeURIComponent(paid?.id ?? "")}><ShieldCheck size={18} /> {t("ctaVerify")}</a>
+            <a className="pg-btn pg-btn--white pg-btn--lg" href="#/app">{t("ctaHeroCover")} <ArrowRight size={18} /></a>
+            <a className="pg-btn pg-btn--glass pg-btn--lg" href={verifyHref}><ShieldCheck size={18} /> {t("ctaHeroVerify")}</a>
           </div>
 
           <div className="pg-hero-sky__stage">
@@ -90,36 +104,52 @@ export function Landing() {
           <div className="hl-spec-strip">
             <div className="hl-spec-cell">
               <span className="hl-spec-cell__tag mono">SPEC 01 · HTLC SETTLEMENT</span>
-              <strong className="hl-spec-cell__val">&lt;1 s</strong>
+              <strong className="hl-spec-cell__val">
+                {stats?.p50SettleMs != null ? <CountUpMetric value={Math.round(stats.p50SettleMs)} suffix=" ms" /> : "<1 s"}
+              </strong>
               <span className="hl-spec-cell__sub">
-                {isId ? "Pencairan preimage Fiber · fnn v0.11.0-rc2" : "Real Fiber hold-invoice reveal · fnn v0.11.0-rc2"}
+                {stats?.p50SettleMs != null
+                  ? (isId
+                    ? `Median p50 Fiber${stats.p95SettleMs != null ? ` · p95 ${Math.round(stats.p95SettleMs)} ms` : ""} · fnn v0.11.0-rc2`
+                    : `Live p50 settle${stats.p95SettleMs != null ? ` · p95 ${Math.round(stats.p95SettleMs)} ms` : ""} · fnn v0.11.0-rc2`)
+                  : (isId ? "Pencairan preimage Fiber · fnn v0.11.0-rc2" : "Real Fiber hold-invoice reveal · fnn v0.11.0-rc2")}
               </span>
             </div>
             <div className="hl-spec-cell">
-              <span className="hl-spec-cell__tag mono">SPEC 02 · JAKARTA PAYOUT</span>
+              <span className="hl-spec-cell__tag mono">{stats ? "SPEC 02 · TOTAL SETTLED" : "SPEC 02 · JAKARTA PAYOUT"}</span>
               <strong className="hl-spec-cell__val">
-                <CountUpMetric value={65} suffix=" CKB" />
+                <CountUpMetric value={stats && stats.totalSettledCkb > 0 ? stats.totalSettledCkb : 65} suffix=" CKB" />
               </strong>
               <span className="hl-spec-cell__sub">
-                {isId ? "≈ Rp 42.250 · terkunci sebelum hujan turun" : "≈ Rp 42.250 · locked in-flight before rain"}
+                {stats
+                  ? (isId
+                    ? `${stats.paidPolicies} cair · ${stats.cancelledPolicies} batal · 65 CKB/polis`
+                    : `${stats.paidPolicies} paid · ${stats.cancelledPolicies} cancelled · 65 CKB/policy`)
+                  : (isId ? "≈ Rp 42.250 · terkunci sebelum hujan turun" : "≈ Rp 42.250 · locked in-flight before rain")}
               </span>
             </div>
             <div className="hl-spec-cell">
-              <span className="hl-spec-cell__tag mono">SPEC 03 · CKB L1 ORACLE</span>
+              <span className="hl-spec-cell__tag mono">{stats ? "SPEC 03 · LIVE VS REPLAY" : "SPEC 03 · CKB L1 ORACLE"}</span>
               <strong className="hl-spec-cell__val">
-                <CountUpMetric value={64} suffix="-leaf" />
+                {stats ? `${stats.livePolicies} / ${stats.replayPolicies}` : <CountUpMetric value={64} suffix="-leaf" />}
               </strong>
               <span className="hl-spec-cell__sub">
-                {isId ? "Akar Merkle Ed25519 · Epoch 1 di CKB L1" : "Ed25519 Merkle root · Epoch 1 on CKB L1"}
+                {stats
+                  ? (isId
+                    ? `${stats.livePolicies} langsung · ${stats.replayPolicies} replay · ${stats.anchorSlotsUsed}/${stats.anchorSlotsTotal} slot L1`
+                    : `${stats.livePolicies} live · ${stats.replayPolicies} replay · ${stats.anchorSlotsUsed}/${stats.anchorSlotsTotal} L1 slots`)
+                  : (isId ? "Akar Merkle Ed25519 · Epoch 1 di CKB L1" : "Ed25519 Merkle root · Epoch 1 on CKB L1")}
               </span>
             </div>
             <div className="hl-spec-cell">
-              <span className="hl-spec-cell__tag mono">SPEC 04 · QUANTUM VAULT</span>
+              <span className="hl-spec-cell__tag mono">{stats ? "SPEC 04 · L1 CLAIMS & PQC" : "SPEC 04 · QUANTUM VAULT"}</span>
               <strong className="hl-spec-cell__val">
-                <CountUpMetric value={128} suffix="-bit" />
+                {stats ? <CountUpMetric value={stats.l1ClaimsCount} suffix={stats.l1ClaimsCount === 1 ? " L1 tx" : " L1 txs"} /> : <CountUpMetric value={128} suffix="-bit" />}
               </strong>
               <span className="hl-spec-cell__sub">
-                {isId ? "Cadangan NIST SLH-DSA (SPHINCS+) di L1" : "NIST SLH-DSA-SHA2-128s SPHINCS+ L1 lock"}
+                {stats
+                  ? (isId ? "Klaim L1 nyata · Vault NIST SLH-DSA-128s" : "Real CKB L1 claims · NIST SLH-DSA-128s vault")
+                  : (isId ? "Cadangan NIST SLH-DSA (SPHINCS+) di L1" : "NIST SLH-DSA-SHA2-128s SPHINCS+ L1 lock")}
               </span>
             </div>
           </div>
@@ -305,7 +335,7 @@ export function Landing() {
               </div>
 
               <div className="hl-proof-actions">
-                <a className="pg-btn pg-btn--primary" href={"#/app/verify/" + encodeURIComponent(paid?.id ?? "")}>
+                <a className="pg-btn pg-btn--primary" href={verifyHref}>
                   <ShieldCheck size={16} /> {t("ctaVerify")} <ArrowRight size={15} />
                 </a>
                 <a className="pg-btn pg-btn--ghost" href="#/app/inspector">
