@@ -44,10 +44,21 @@ async function checkOpenMeteoBrowser(
   try {
     const res = await fetch(b.sourceUrl);
     if (!res.ok) throw new Error("HTTP " + res.status);
-    const j = (await res.json()) as {
+    type OmPayload = {
       hourly?: { time?: string[]; precipitation?: (number | null)[] };
       minutely_15?: { time?: string[]; precipitation?: (number | null)[] };
     };
+    const raw = (await res.json()) as OmPayload | OmPayload[];
+    const ZONE_ORDER = ["jkt-central", "jkt-south", "jkt-west", "jkt-north", "jkt-east", "bandung"];
+    const zId = b.reading?.zoneId ?? (() => {
+      try {
+        const msg = b.attestation?.message ?? "";
+        const body = JSON.parse(msg.includes("|") ? msg.slice(msg.indexOf("|") + 1) : msg) as { zoneId?: string };
+        return body.zoneId ?? "";
+      } catch { return ""; }
+    })();
+    const zIdx = ZONE_ORDER.indexOf(zId);
+    const j: OmPayload = Array.isArray(raw) ? (raw[zIdx >= 0 ? zIdx : 0] ?? raw[0] ?? {}) : raw;
     const expected = attestedMm ?? b.reading?.rainfallMm;
     const threshold = b.reading?.thresholdMm ?? 2.0;
 
