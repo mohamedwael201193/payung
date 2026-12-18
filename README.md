@@ -4,6 +4,7 @@
 
 <p align="center">
   <a href="https://payung-one.vercel.app"><img src="https://img.shields.io/badge/Live_App-payung--one.vercel.app-2563EB?style=for-the-badge&labelColor=092056" alt="Live app"></a>
+  <a href="https://youtu.be/5xK6Edp8-M0"><img src="https://img.shields.io/badge/Demo_Video-Watch_on_YouTube-DC2626?style=for-the-badge&labelColor=092056&logo=youtube&logoColor=white" alt="Demo video on YouTube"></a>
   <a href="https://payung-backend-mezx.onrender.com/api/health"><img src="https://img.shields.io/badge/Backend-Render_Starter_24%2F7-2563EB?style=for-the-badge&labelColor=092056" alt="Backend on Render Starter, 24/7"></a>
   <a href="https://payung-one.vercel.app/#/app/inspector"><img src="https://img.shields.io/badge/Fiber-fnn_v0.11.0--rc2-1D4ED8?style=for-the-badge&labelColor=092056" alt="Fiber fnn v0.11.0-rc2"></a>
   <a href="#proof-table--evidence"><img src="https://img.shields.io/badge/Tests-81%2F81_passing-059669?style=for-the-badge&labelColor=092056" alt="81 of 81 tests passing"></a>
@@ -14,6 +15,7 @@
 <h3 align="center">Rain cover for Jakarta delivery riders that pays itself when the rain comes.<br>The 65 CKB payout is locked in a Fiber hold invoice before the rider pays, and anyone can re-check it.</h3>
 
 <p align="center">
+  <b><a href="https://youtu.be/5xK6Edp8-M0">▶ Watch the demo video</a></b> &nbsp;·&nbsp;
   <b><a href="https://payung-one.vercel.app/#/app">Try the cover flow</a></b> &nbsp;·&nbsp;
   <b><a href="https://payung-one.vercel.app/#/app/verify/PYG-0C3BED9D">Verify PYG-0C3BED9D (6/6)</a></b> &nbsp;·&nbsp;
   <b><a href="https://payung-one.vercel.app/#/app/inspector">Fiber inspector</a></b> &nbsp;·&nbsp;
@@ -43,7 +45,6 @@
 ## How it works
 
 ```mermaid
-%%{init: {'theme':'base','themeVariables':{'background':'#092056','primaryColor':'#0B2560','primaryTextColor':'#F8FAFC','primaryBorderColor':'#3B82F6','lineColor':'#60A5FA','secondaryColor':'#13398C','tertiaryColor':'#07173D','actorBkg':'#0B2560','actorBorderColor':'#3B82F6','actorTextColor':'#F8FAFC','actorLineColor':'#93C5FD','signalColor':'#93C5FD','signalTextColor':'#0B2560','noteBkgColor':'#BAE6FD','noteTextColor':'#092056','noteBorderColor':'#3B82F6','labelBoxBkgColor':'#0B2560','labelTextColor':'#F8FAFC','sequenceNumberColor':'#F8FAFC','loopTextColor':'#0B2560'}}}%%
 sequenceDiagram
     autonumber
     actor Rider
@@ -169,6 +170,10 @@ The Inspector shows both `fnn v0.11.0-rc2` nodes, the channel balances (insurer 
 
 ## Flagship live run & adversarial refusal
 
+<p align="center"><a href="https://youtu.be/5xK6Edp8-M0"><img src="https://i.ytimg.com/vi/5xK6Edp8-M0/hqdefault.jpg" alt="Payung demo video on YouTube" width="640"></a></p>
+
+<p align="center"><b><a href="https://youtu.be/5xK6Edp8-M0">▶ Watch the Payung demo video on YouTube</a></b></p>
+
 ### Happy path · PYG-0C3BED9D (South Jakarta, monsoon archive replay)
 
 | # | What happened | Verifiable proof |
@@ -239,7 +244,6 @@ The soundness tests use the real claim transactions of PYG-0C3BED9D and PYG-A440
 
 - Mainnet deployment and real-money payouts.
 - Multiple independent oracle operators.
-- The demo video.
 
 ---
 
@@ -370,7 +374,6 @@ Keep `PAYUNG_DATA_DIR` on persistent storage: it holds the preimage slots and ke
 ## Architecture
 
 ```mermaid
-%%{init: {'theme':'base','themeVariables':{'background':'#092056','primaryColor':'#0B2560','primaryTextColor':'#F8FAFC','primaryBorderColor':'#3B82F6','lineColor':'#60A5FA','secondaryColor':'#13398C','tertiaryColor':'#07173D','clusterBkg':'#07173D','clusterBorder':'#3B82F6','edgeLabelBackground':'#092056','titleColor':'#F8FAFC'}}}%%
 flowchart LR
   subgraph Clients
     UI["React client on Vercel<br/>browser verifier"]
