@@ -116,6 +116,10 @@ export interface Policy {
   isReplay: boolean;
   pinned: boolean;
   note?: string;
+  payoutAddress?: string | null;
+  payoutLockHash?: string | null;
+  claimTxHash?: string | null;
+  claimedAt?: string | null;
 }
 
 export interface RpcEvent {
@@ -178,13 +182,15 @@ export interface BuyPolicyRequest {
   zoneId: string;
   riderName?: string;
   windowMode: WindowMode;
+  /** Optional CKB testnet (ckt1...) address bound at lock time for PAYUNG-ATTEST-v2 & L1 payout claim. */
+  payoutAddress?: string;
   /** Judge test trigger: evaluate the already-raining refusal against the real historical monsoon reading. */
   refusalDemo?: boolean;
 }
 
 export interface BuyPolicyResponse { policy: Policy; rpcTrace: RpcEvent[]; }
 
-export type ApiErrorCode = "ZONE_ALREADY_RAINING" | "RATE_LIMITED" | "VAULT_CAP_REACHED" | "HOT_WALLET_RESERVE" | "SALES_CLOSED" | "POOL_AT_CAPACITY" | "POOL_LIQUIDITY_LOW" | "WEATHER_UNAVAILABLE" | "UNKNOWN_ZONE" | "BAD_WINDOW_MODE" | "POLICY_NOT_FOUND" | "WINDOW_OPEN" | "INTERNAL" | string;
+export type ApiErrorCode = "ZONE_ALREADY_RAINING" | "RATE_LIMITED" | "VAULT_CAP_REACHED" | "HOT_WALLET_RESERVE" | "SALES_CLOSED" | "POOL_AT_CAPACITY" | "POOL_LIQUIDITY_LOW" | "WEATHER_UNAVAILABLE" | "UNKNOWN_ZONE" | "BAD_WINDOW_MODE" | "POLICY_NOT_FOUND" | "WINDOW_OPEN" | "INVALID_PAYOUT_ADDRESS" | "PAYOUT_ADDRESS_REQUIRED" | "POLICY_NOT_PAID" | "ALREADY_CLAIMED" | "CLAIM_RATE_LIMITED" | "DAILY_REPLAY_CLAIM_CAP" | "RESERVE_FLOOR_REACHED" | "INTERNAL" | string;
 export interface ApiErrorBody { error: ApiErrorCode; message: string; [k: string]: unknown; }
 
 export interface PqcVaultResponse {
@@ -231,8 +237,46 @@ export interface VerifyResponse {
     nodeScheme: string;
     anchor: { txHash: string; explorerUrl: string; outputIndex: number; cellDataHex: string | null; dataLayout: string };
     attestation: OracleAttestation | null;
+    payoutAddress?: string | null;
+    payoutLockHash?: string | null;
+    claimTxHash?: string | null;
+    claimedAt?: string | null;
+    reading?: WeatherReading | null;
   };
   howToVerify: string[];
+}
+
+export interface ClaimPolicyRequest {
+  payoutAddress?: string;
+}
+
+export interface ClaimPolicyResponse {
+  ok: true;
+  policyId: string;
+  claimTxHash: string;
+  explorerUrl: string;
+  amountCkb: number;
+  payoutAddress: string;
+  payoutLockHash: string;
+  claimedAt: string;
+}
+
+export interface StatsResponse {
+  totalPolicies: number;
+  livePolicies: number;
+  replayPolicies: number;
+  paidPolicies: number;
+  cancelledPolicies: number;
+  activePolicies: number;
+  totalSettledCkb: number;
+  l1ClaimsCount: number;
+  p50SettleMs: number | null;
+  p95SettleMs: number | null;
+  channelCapacityCkb: number | null;
+  hubLocalCkb: number | null;
+  insurerLocalCkb: number | null;
+  anchorSlotsUsed: number;
+  anchorSlotsTotal: number;
 }
 
 export interface ProtocolInspectorResponse { events: RpcEvent[]; total: number; }

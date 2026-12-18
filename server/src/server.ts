@@ -9,7 +9,7 @@ import { closeDb, DB_PATH } from "./db.ts";
 import { fiber, getEvents, payoutChannel } from "./fiber.ts";
 import { getZones, replayInfo } from "./weather.ts";
 import { ensureEpoch, latestAnchor, backfillAnchorBlocks, epochHashes, merkleProof, verifyMerkle, readAnchorFromChain, verifyAttestation, leafOf, h, LEAF_SCHEME, NODE_SCHEME, ANCHOR_LAYOUT } from "./oracle.ts";
-import { ApiError, buyPolicy, resolvePolicy, getPolicy, listPolicies, policyCounts, seedPinned, startAutoResolver } from "./policies.ts";
+import { ApiError, buyPolicy, resolvePolicy, claimPolicy, getStats, getPolicy, listPolicies, policyCounts, seedPinned, startAutoResolver } from "./policies.ts";
 import { hotWalletCkb } from "./ckb.ts";
 import { getLiquidity, noteBalances } from "./rebalance.ts";
 import { sweepToVault, sweptTotalCkb, VAULT_CAP_CKB, HOT_WALLET_RESERVE_CKB, VAULT_DESCRIPTION, SPHINCS_ADDRESS, SPHINCS_CODE_HASH, SPHINCS_ARGS, CLOSE_PROOF, listSweeps } from "./pqc-vault.ts";
@@ -65,8 +65,14 @@ app.get("/api/zones", async (): Promise<ZonesResponse> => {
 });
 
 app.get("/api/policies", async () => ({ policies: listPolicies(100), counts: policyCounts() }));
-app.post("/api/policies/buy", { config: { rateLimit: { max: 12, timeWindow: "1 minute" } } }, async (req, reply) => { const r = await buyPolicy((req.body ?? {}) as any); return reply.status(201).send(r); });
+const buyHandler = async (req: any, reply: any) => { const r = await buyPolicy((req.body ?? {}) as any); return reply.status(201).send(r); };
+app.post("/api/policies/buy", { config: { rateLimit: { max: 12, timeWindow: "1 minute" } } }, buyHandler);
+app.post("/api/policies", { config: { rateLimit: { max: 12, timeWindow: "1 minute" } } }, buyHandler);
 app.post("/api/policies/:id/resolve", { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } }, async (req) => resolvePolicy((req.params as any).id));
+app.post("/api/policies/:id/claim", { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (req) =>
+  claimPolicy((req.params as any).id, (req.body ?? {}) as any, { clientIp: req.ip }),
+);
+app.get("/api/stats", async () => getStats());
 
 app.get("/api/verify/:id", async (req): Promise<VerifyResponse> => {
   const p = getPolicy((req.params as any).id);
@@ -94,6 +100,11 @@ app.get("/api/verify/:id", async (req): Promise<VerifyResponse> => {
       leafScheme: LEAF_SCHEME, nodeScheme: NODE_SCHEME,
       anchor: { txHash: p.anchorTxHash, explorerUrl: explorerTx(p.anchorTxHash), outputIndex: 0, cellDataHex: chain?.cellDataHex ?? null, dataLayout: ANCHOR_LAYOUT },
       attestation: p.attestation,
+      payoutAddress: p.payoutAddress ?? null,
+      payoutLockHash: p.payoutLockHash ?? null,
+      claimTxHash: p.claimTxHash ?? null,
+      claimedAt: p.claimedAt ?? null,
+      reading: p.reading ?? null,
     },
     howToVerify: [
       "sha256(preimage) must equal paymentHash (the hash the hub's hold invoice was locked to).",

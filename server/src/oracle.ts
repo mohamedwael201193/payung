@@ -62,11 +62,41 @@ export function verifyMerkle(paymentHash: string, proof: MerkleProofStep[], root
 
 // ---------- attestation ----------
 // Canonical payload (re-verifiable in a browser with @noble/ed25519 against oraclePubkey):
-//   message = "PAYUNG-ATTEST-v1|" + JSON.stringify({policyId, zoneId, paymentHash, rainfallMm, thresholdMm, outcome, timestamp})
+//   v1 (no payoutLockHash): "PAYUNG-ATTEST-v1|" + JSON.stringify({policyId, zoneId, paymentHash, rainfallMm, thresholdMm, outcome, timestamp})
+//   v2 (with payoutLockHash): "PAYUNG-ATTEST-v2|" + JSON.stringify({policyId, zoneId, paymentHash, rainfallMm, thresholdMm, outcome, timestamp, payoutLockHash})
 //   (keys in exactly that order, no whitespace). signature = Ed25519(utf8(message)); both are returned verbatim in
 //   attestation.message / attestation.signature, so clients verify the exact string that was signed.
-export function attestationMessage(a: { policyId: string; zoneId: string; paymentHash: string; rainfallMm: number; thresholdMm: number; outcome: Outcome; timestamp: string }) {
-  return "PAYUNG-ATTEST-v1|" + JSON.stringify({ policyId: a.policyId, zoneId: a.zoneId, paymentHash: a.paymentHash, rainfallMm: a.rainfallMm, thresholdMm: a.thresholdMm, outcome: a.outcome, timestamp: a.timestamp });
+export function attestationMessage(a: {
+  policyId: string;
+  zoneId: string;
+  paymentHash: string;
+  rainfallMm: number;
+  thresholdMm: number;
+  outcome: Outcome;
+  timestamp: string;
+  payoutLockHash?: string | null;
+}) {
+  if (a.payoutLockHash) {
+    return "PAYUNG-ATTEST-v2|" + JSON.stringify({
+      policyId: a.policyId,
+      zoneId: a.zoneId,
+      paymentHash: a.paymentHash,
+      rainfallMm: a.rainfallMm,
+      thresholdMm: a.thresholdMm,
+      outcome: a.outcome,
+      timestamp: a.timestamp,
+      payoutLockHash: a.payoutLockHash,
+    });
+  }
+  return "PAYUNG-ATTEST-v1|" + JSON.stringify({
+    policyId: a.policyId,
+    zoneId: a.zoneId,
+    paymentHash: a.paymentHash,
+    rainfallMm: a.rainfallMm,
+    thresholdMm: a.thresholdMm,
+    outcome: a.outcome,
+    timestamp: a.timestamp,
+  });
 }
 export async function signAttestation(a: Parameters<typeof attestationMessage>[0]): Promise<OracleAttestation> {
   const message = attestationMessage(a);
@@ -84,9 +114,32 @@ export async function verifyAttestation(att: OracleAttestation) {
 //   bytes 12..43  merkleRoot (32 bytes) over the 64 pre-committed payment hashes
 //   bytes 44..75  oracle Ed25519 public key (32 bytes)
 export const ANCHOR_LAYOUT = "\"PYG1\" (4 bytes) || epochId (u64 big-endian) || merkleRoot (32 bytes) || oracleEd25519Pubkey (32 bytes)";
+export const ANCHOR_CELL_BYTES = 76;
+export function encodeAnchorCell(epochId: number | bigint, rootHex: string, pubkeyHex: string): Uint8Array {
+  const idBig = typeof epochId === "bigint" ? epochId : BigInt(epochId);
+  if (idBig < 0n || idBig > 0xffff_ffff_ffff_ffffn) throw new Error("epochId out of u64 range");
+  const rootBytes = unh(rootHex);
+  const pubkeyBytes = unh(pubkeyHex);
+  if (rootBytes.length !== 32) throw new Error("merkleRoot must be 32 bytes");
+  if (pubkeyBytes.length !== 32) throw new Error("oraclePubkey must be 32 bytes");
+  const e = new Uint8Array(8);
+  new DataView(e.buffer).setBigUint64(0, idBig, false);
+  return concatBytes(utf8ToBytes("PYG1"), e, rootBytes, pubkeyBytes);
+}
+export function decodeAnchorCell(bytes: Uint8Array): { epochId: number; epochIdBigInt: bigint; merkleRoot: string; oraclePubkey: string } {
+  if (bytes.length !== ANCHOR_CELL_BYTES) throw new Error("Invalid PYG1 anchor cell length: expected 76 bytes, got " + bytes.length);
+  const magic = new TextDecoder().decode(bytes.slice(0, 4));
+  if (magic !== "PYG1") throw new Error("Invalid PYG1 magic: " + magic);
+  const epochIdBigInt = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getBigUint64(4, false);
+  return {
+    epochId: Number(epochIdBigInt),
+    epochIdBigInt,
+    merkleRoot: h(bytes.slice(12, 44)),
+    oraclePubkey: h(bytes.slice(44, 76)),
+  };
+}
 export function anchorData(epochId: number, root: string): Uint8Array {
-  const e = new Uint8Array(8); new DataView(e.buffer).setBigUint64(0, BigInt(epochId));
-  return concatBytes(utf8ToBytes("PYG1"), e, unh(root), KEY.pk);
+  return encodeAnchorCell(epochId, root, ORACLE_PUBKEY);
 }
 
 const blockCache = new Map<string, { time: string; number: number }>();
@@ -177,7 +230,10 @@ export async function readAnchorFromChain(txHash: string): Promise<{ cellDataHex
   const r = await getCommittedTx(txHash);
   if (!r) return { cellDataHex: null, root: null, epochId: null, pubkey: null };
   const dataHex: string = r.transaction.outputsData[0];
-  const b = unh(dataHex);
-  if (b.length !== 76 || new TextDecoder().decode(b.slice(0, 4)) !== "PYG1") return { cellDataHex: dataHex, root: null, epochId: null, pubkey: null };
-  return { cellDataHex: dataHex, epochId: Number(new DataView(b.buffer, b.byteOffset).getBigUint64(4)), root: h(b.slice(12, 44)), pubkey: h(b.slice(44, 76)) };
+  try {
+    const decoded = decodeAnchorCell(unh(dataHex));
+    return { cellDataHex: dataHex, epochId: decoded.epochId, root: decoded.merkleRoot, pubkey: decoded.oraclePubkey };
+  } catch {
+    return { cellDataHex: dataHex, root: null, epochId: null, pubkey: null };
+  }
 }

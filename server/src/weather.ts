@@ -37,6 +37,12 @@ async function getJson(url: string, label: string): Promise<any> {
 // ---------- live forecast (cached 60 s, falls back to the last real reading) ----------
 let liveCache: { at: number; fetchedAt: string; url: string; data: any[] } | null = null;
 let inflight: Promise<void> | null = null;
+/** Reset in-memory weather caches (used by unit tests for deterministic isolation). */
+export function resetWeatherCache() {
+  liveCache = null;
+  inflight = null;
+  replayCache.clear();
+}
 async function refreshLive() {
   const { lat, lon } = latlon();
   const url = "https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lon +

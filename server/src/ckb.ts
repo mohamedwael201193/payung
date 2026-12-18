@@ -3,8 +3,34 @@ import { CONFIG, env } from "./env.ts";
 import { recordEvent } from "./fiber.ts";
 
 export const client = new ccc.ClientPublicTestnet({ url: CONFIG.ckbRpc });
-/** Hub hot wallet (secp256k1) — funds oracle anchors and PQC vault sweeps. */
-export const hotSigner = new ccc.SignerCkbPrivateKey(client, env("CKB_PRIVATE_KEY"));
+const TEST_FALLBACK_KEY = "0x" + "11".repeat(32);
+const IS_TEST = process.env.NODE_ENV === "test" || Boolean(process.env.VITEST);
+/** Hub hot wallet (secp256k1) — funds oracle anchors, L1 payout claims, and PQC vault sweeps. */
+export const hotSigner = new ccc.SignerCkbPrivateKey(
+  client,
+  IS_TEST ? env("CKB_PRIVATE_KEY", TEST_FALLBACK_KEY) : env("CKB_PRIVATE_KEY"),
+);
+
+/** Validate a CKB testnet address (must be valid bech32m with ckt1 prefix) and return its canonical form and lock script. */
+export async function validateTestnetAddress(address: string): Promise<{ address: string; lockHash: string; lockScript: ccc.Script }> {
+  if (typeof address !== "string") throw new Error("Address must be a string");
+  const trimmed = address.trim();
+  if (!trimmed.startsWith("ckt1")) throw new Error("Address must be a CKB testnet address starting with ckt1");
+  const parsed = await ccc.Address.fromString(trimmed, client);
+  if (parsed.prefix !== "ckt") throw new Error("Address prefix must be ckt");
+  return { address: parsed.toString(), lockHash: parsed.script.hash(), lockScript: parsed.script };
+}
+
+/** Broadcast and confirm a real L1 payout claim from the hot wallet to a validated CKB testnet address. */
+export async function sendPayoutClaim(toAddress: string, amountCkb: number, policyId: string): Promise<{ txHash: string; feeCkb: number }> {
+  const { address, lockScript } = await validateTestnetAddress(toAddress);
+  const shannons = Number.isInteger(amountCkb) ? BigInt(amountCkb) * 100_000_000n : BigInt(Math.round(amountCkb * 1e8));
+  return sendAndConfirm(
+    "ckb.policy_payout_claim",
+    async () => ccc.Transaction.from({ outputs: [{ lock: lockScript, capacity: shannons }], outputsData: ["0x"] }),
+    { to: address, amountCkb, policyId },
+  );
+}
 
 let chain: Promise<unknown> = Promise.resolve();
 /** Serialise L1 sends from the hot wallet so two txs never pick the same input cells. */

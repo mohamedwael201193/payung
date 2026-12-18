@@ -4,8 +4,14 @@ import path from "node:path";
 import { DATA_DIR } from "./env.ts";
 
 // Persistent on-disk database. Never ":memory:", never /tmp. Override with DB_PATH (e.g. a mounted disk on the host).
-export const DB_PATH = path.resolve(process.env.DB_PATH || path.join(DATA_DIR, "payung.db"));
-if (DB_PATH === ":memory:" || DB_PATH.startsWith("/tmp/") || DB_PATH.includes(":memory:")) throw new Error("DB_PATH must be a persistent file path (not :memory: or /tmp)");
+export function assertValidDbPath(dbPath: string): string {
+  const resolved = dbPath === ":memory:" ? ":memory:" : path.resolve(dbPath);
+  if (resolved === ":memory:" || resolved.startsWith("/tmp/") || resolved.includes(":memory:")) {
+    throw new Error("DB_PATH must be a persistent file path (not :memory: or /tmp)");
+  }
+  return resolved;
+}
+export const DB_PATH = assertValidDbPath(process.env.DB_PATH || path.join(DATA_DIR, "payung.db"));
 fs.mkdirSync(path.dirname(DB_PATH), { recursive: true, mode: 0o700 });
 
 export const db = new DatabaseSync(DB_PATH);
@@ -26,6 +32,10 @@ CREATE TABLE IF NOT EXISTS policies (
 CREATE INDEX IF NOT EXISTS idx_policies_status ON policies(status);
 CREATE TABLE IF NOT EXISTS pqc_sweeps (
   tx_hash TEXT PRIMARY KEY, created_at TEXT NOT NULL, amount_ckb REAL NOT NULL, data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS l1_claims (
+  policy_id TEXT PRIMARY KEY, payout_address TEXT NOT NULL, payout_lock_hash TEXT NOT NULL,
+  amount_ckb REAL NOT NULL, tx_hash TEXT NOT NULL, claimed_at TEXT NOT NULL,
+  is_replay INTEGER NOT NULL DEFAULT 0, client_ip TEXT);
 CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL);
 `);
 try { fs.chmodSync(DB_PATH, 0o600); } catch {}

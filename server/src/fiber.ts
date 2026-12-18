@@ -114,3 +114,63 @@ export async function payoutChannel(quiet = true) {
   ready.sort((a, b) => (BigInt(b.local_balance) > BigInt(a.local_balance) ? 1 : -1));
   return ready[0] ?? null;
 }
+
+// ---- Bech32m Fiber invoice validation (fibt1... for CKB testnet) ----
+const BECH32_CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
+const BECH32M_CONST = 0x2bc830a3;
+
+function bech32Polymod(values: number[]): number {
+  const GEN = [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3];
+  let chk = 1;
+  for (const v of values) {
+    const top = chk >>> 25;
+    chk = ((chk & 0x1ffffff) << 5) ^ v;
+    for (let i = 0; i < 5; i++) if ((top >>> i) & 1) chk ^= GEN[i];
+  }
+  return chk;
+}
+
+function bech32HrpExpand(hrp: string): number[] {
+  const ret: number[] = [];
+  for (let i = 0; i < hrp.length; i++) ret.push(hrp.charCodeAt(i) >>> 5);
+  ret.push(0);
+  for (let i = 0; i < hrp.length; i++) ret.push(hrp.charCodeAt(i) & 31);
+  return ret;
+}
+
+/** Encode a Bech32m string from HRP and 5-bit data words (useful for constructing canonical test vectors). */
+export function encodeBech32m(hrp: string, data: number[]): string {
+  const values = [...bech32HrpExpand(hrp), ...data, 0, 0, 0, 0, 0, 0];
+  const mod = bech32Polymod(values) ^ BECH32M_CONST;
+  const checksum: number[] = [];
+  for (let i = 0; i < 6; i++) checksum.push((mod >>> (5 * (5 - i))) & 31);
+  return hrp + "1" + [...data, ...checksum].map((d) => BECH32_CHARSET[d]).join("");
+}
+
+/** Parse and validate a Fiber Network testnet invoice (fibt<amount?>1<data><6-char bech32m checksum>). */
+export function parseFiberInvoice(invoice: string): { hrp: string; currency: string; amountRaw: string | null; dataWords: number[] } {
+  if (typeof invoice !== "string" || invoice.length < 12 || invoice.length > 2048) {
+    throw new Error("Invalid Fiber invoice length");
+  }
+  const hasLower = /[a-z]/.test(invoice);
+  const hasUpper = /[A-Z]/.test(invoice);
+  if (hasLower && hasUpper) throw new Error("Mixed case in Bech32m invoice");
+  const lower = invoice.toLowerCase();
+  const sep = lower.lastIndexOf("1");
+  if (sep < 4 || sep + 7 > lower.length) throw new Error("Missing or misplaced Bech32m separator");
+  const hrp = lower.slice(0, sep);
+  const match = /^(fibt|fibb|fibd)(\d+)?$/.exec(hrp);
+  if (!match) throw new Error("Unsupported Fiber invoice HRP: " + hrp);
+  if (match[1] !== "fibt") throw new Error("Only CKB testnet Fiber invoices (fibt) are accepted");
+  const dataPart = lower.slice(sep + 1);
+  const words: number[] = [];
+  for (const ch of dataPart) {
+    const idx = BECH32_CHARSET.indexOf(ch);
+    if (idx === -1) throw new Error("Invalid Bech32m character: " + ch);
+    words.push(idx);
+  }
+  if (bech32Polymod([...bech32HrpExpand(hrp), ...words]) !== BECH32M_CONST) {
+    throw new Error("Invalid Bech32m checksum");
+  }
+  return { hrp, currency: match[1], amountRaw: match[2] ?? null, dataWords: words.slice(0, -6) };
+}

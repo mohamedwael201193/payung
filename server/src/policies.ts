@@ -1,11 +1,12 @@
 import { randomBytes, bytesToHex } from "@noble/hashes/utils.js";
-import { CONFIG, ckbToHex, hexToCkb } from "./env.ts";
+import { CONFIG, ckbToHex, hexToCkb, explorerTx } from "./env.ts";
 import { db } from "./db.ts";
 import { fiber, pollUntil, payoutChannel } from "./fiber.ts";
 import { startRebalancer } from "./rebalance.ts";
 import { zoneById, liveReading, replayReading, zonePremium } from "./weather.ts";
 import { ensureEpoch, claimSlot, slotPreimage, signAttestation, epochRow, anchorBlockTime } from "./oracle.ts";
-import type { BuyPolicyRequest, Policy, RpcEvent, WindowMode, WeatherReading, Outcome } from "../../shared/types.ts";
+import { validateTestnetAddress, sendPayoutClaim, hotWalletCkb } from "./ckb.ts";
+import type { BuyPolicyRequest, ClaimPolicyRequest, ClaimPolicyResponse, Policy, RpcEvent, WindowMode, WeatherReading, Outcome, StatsResponse } from "../../shared/types.ts";
 
 export class ApiError extends Error {
   constructor(public status: number, public body: Record<string, unknown>) { super(String(body.error ?? "API_ERROR")); }
@@ -13,6 +14,9 @@ export class ApiError extends Error {
 
 const MODES: WindowMode[] = ["live_30m", "demo_60s", "replay_monsoon", "replay_dry"];
 const MAX_ACTIVE = 20;
+export const CLAIM_MAX_PER_IP_HOUR = 5;
+export const CLAIM_DAILY_REPLAY_CAP = 15;
+export const CLAIM_RESERVE_FLOOR_CKB = 2000;
 
 // ---------- persistence ----------
 export function savePolicy(p: Policy) {
@@ -74,6 +78,18 @@ export async function buyPolicy(req: BuyPolicyRequest, opts: { internal?: boolea
   if (!zone) throw new ApiError(400, { error: "UNKNOWN_ZONE", message: "zoneId must be one of the six zones" });
   if (!MODES.includes(req.windowMode)) throw new ApiError(400, { error: "BAD_WINDOW_MODE", allowed: MODES });
   const riderName = String(req.riderName ?? "Rider").slice(0, 40) || "Rider";
+
+  let boundPayoutAddress: string | null = null;
+  let boundPayoutLockHash: string | null = null;
+  if (req.payoutAddress !== undefined && req.payoutAddress !== null && String(req.payoutAddress).trim() !== "") {
+    try {
+      const v = await validateTestnetAddress(String(req.payoutAddress));
+      boundPayoutAddress = v.address;
+      boundPayoutLockHash = v.lockHash;
+    } catch (e: any) {
+      throw new ApiError(400, { error: "INVALID_PAYOUT_ADDRESS", message: "payoutAddress must be a valid CKB testnet (ckt1...) address: " + String(e?.message ?? e) });
+    }
+  }
 
   await refusalCheck(zone.id, req, !!opts.internal);
   const isReplayMode = req.windowMode === "replay_monsoon" || req.windowMode === "replay_dry";
@@ -146,6 +162,7 @@ export async function buyPolicy(req: BuyPolicyRequest, opts: { internal?: boolea
       hubInvoice: inv.invoice_address, premiumPaymentHash: premiumHash, lockedAt, lockLatencyMs,
       resolvedAt: null, outcome: null, reading: null, settledInMs: null, preimage: null, attestation: null,
       isReplay, pinned: !!opts.pinned, anchorBlockTime: anchorBlockTime(anchor.txHash),
+      payoutAddress: boundPayoutAddress, payoutLockHash: boundPayoutLockHash, claimTxHash: null, claimedAt: null,
       note: req.windowMode === "replay_monsoon" ? "MONSOON ARCHIVE REPLAY · REAL FIBER SETTLEMENT"
         : req.windowMode === "replay_dry" ? "DRY-DAY ARCHIVE REPLAY · REAL FIBER CANCELLATION"
         : "Open-Meteo hourly/15-min weather model data, evaluated when the window closes (or early once cumulative rain hits >= " + CONFIG.thresholdMm.toFixed(1) + " mm).",
@@ -170,7 +187,16 @@ export async function resolvePolicy(id: string, opts: { auto?: boolean } = {}): 
       : p.windowMode === "live_30m" ? await liveReading(p.zoneId, { start: p.windowStart, end: p.windowEnd }) : await liveReading(p.zoneId);
     const outcome: Outcome = reading.rainfallMm >= p.thresholdMm ? "RAIN" : "DRY";
     const timestamp = new Date().toISOString();
-    const attestation = await signAttestation({ policyId: p.id, zoneId: p.zoneId, paymentHash: p.paymentHash, rainfallMm: reading.rainfallMm, thresholdMm: p.thresholdMm, outcome, timestamp });
+    const attestation = await signAttestation({
+      policyId: p.id,
+      zoneId: p.zoneId,
+      paymentHash: p.paymentHash,
+      rainfallMm: reading.rainfallMm,
+      thresholdMm: p.thresholdMm,
+      outcome,
+      timestamp,
+      ...(p.payoutLockHash ? { payoutLockHash: p.payoutLockHash } : {}),
+    });
     const preimage = slotPreimage(p.epochId, p.slotIndex);
     let settledInMs: number | null = null;
     if (outcome === "RAIN") {
@@ -192,6 +218,199 @@ export async function resolvePolicy(id: string, opts: { auto?: boolean } = {}): 
     savePolicy(p);
     return { policy: p, settledInMs, rpcTrace: trace };
   } finally { resolving.delete(id); }
+}
+
+// ---------- L1 payout claim ----------
+const claimLocks = new Map<string, Promise<unknown>>();
+
+function withPolicyClaimLock<T>(policyId: string, fn: () => Promise<T>): Promise<T> {
+  const prev = claimLocks.get(policyId) ?? Promise.resolve();
+  const next = prev.then(fn, fn);
+  const cleanup = next
+    .catch(() => undefined)
+    .finally(() => {
+      if (claimLocks.get(policyId) === cleanup) claimLocks.delete(policyId);
+    });
+  claimLocks.set(policyId, cleanup);
+  return next;
+}
+
+export async function claimPolicy(
+  id: string,
+  req: ClaimPolicyRequest = {},
+  opts: { clientIp?: string } = {},
+): Promise<ClaimPolicyResponse> {
+  return withPolicyClaimLock(id, async () => {
+    // 1. Policy must exist and be PAID
+    const p = getPolicy(id);
+    if (!p) throw new ApiError(404, { error: "POLICY_NOT_FOUND", message: "Policy not found." });
+    if (p.status !== "PAID") {
+      throw new ApiError(400, {
+        error: "POLICY_NOT_PAID",
+        status: p.status,
+        message: "Only PAID policies can be claimed on CKB L1.",
+      });
+    }
+
+    // 2. Duplicate claim check (l1_claims table + policy.claimTxHash)
+    const existingClaim = db.prepare("SELECT tx_hash FROM l1_claims WHERE policy_id = ?").get(id) as any;
+    const existingTx = existingClaim?.tx_hash ?? p.claimTxHash ?? null;
+    if (existingTx) {
+      throw new ApiError(409, {
+        error: "ALREADY_CLAIMED",
+        claimTxHash: existingTx,
+        explorerUrl: explorerTx(existingTx),
+        message: "This policy payout has already been claimed on CKB L1.",
+      });
+    }
+
+    // Resolve and validate payout address (bound address takes precedence)
+    const rawAddress = p.payoutAddress || req?.payoutAddress;
+    if (!rawAddress || !String(rawAddress).trim()) {
+      throw new ApiError(400, {
+        error: "PAYOUT_ADDRESS_REQUIRED",
+        message: "A CKB testnet (ckt1...) payoutAddress is required to claim this policy.",
+      });
+    }
+    let validated: { address: string; lockHash: string };
+    try {
+      validated = await validateTestnetAddress(String(rawAddress));
+    } catch (e: any) {
+      throw new ApiError(400, {
+        error: "INVALID_PAYOUT_ADDRESS",
+        message: "payoutAddress must be a valid CKB testnet (ckt1...) address: " + String(e?.message ?? e),
+      });
+    }
+
+    // 3. Per-IP rate limit: max 5 claims per hour
+    const clientIp = opts.clientIp ? String(opts.clientIp).trim() : null;
+    if (clientIp) {
+      const oneHourAgo = new Date(Date.now() - 60 * 60_000).toISOString();
+      const ipCount = Number(
+        (db.prepare("SELECT COUNT(*) c FROM l1_claims WHERE client_ip = ? AND claimed_at >= ?").get(clientIp, oneHourAgo) as any).c,
+      );
+      if (ipCount >= CLAIM_MAX_PER_IP_HOUR) {
+        throw new ApiError(429, {
+          error: "CLAIM_RATE_LIMITED",
+          limitPerHour: CLAIM_MAX_PER_IP_HOUR,
+          message: "Too many L1 payout claims from this IP in the past hour.",
+        });
+      }
+    }
+
+    // 4. Daily UTC cap on replay-policy L1 claims: max 15 per UTC day
+    if (p.isReplay) {
+      const now = new Date();
+      const todayUtcStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString();
+      const replayCount = Number(
+        (db.prepare("SELECT COUNT(*) c FROM l1_claims WHERE is_replay = 1 AND claimed_at >= ?").get(todayUtcStart) as any).c,
+      );
+      if (replayCount >= CLAIM_DAILY_REPLAY_CAP) {
+        throw new ApiError(429, {
+          error: "DAILY_REPLAY_CLAIM_CAP",
+          dailyCap: CLAIM_DAILY_REPLAY_CAP,
+          message: "Daily replay L1 payout claim cap reached; try again tomorrow UTC.",
+        });
+      }
+    }
+
+    // 5. Fail-closed hot-wallet reserve floor check
+    const bal = await hotWalletCkb();
+    if (bal === null || bal - p.payoutCkb < CLAIM_RESERVE_FLOOR_CKB) {
+      throw new ApiError(503, {
+        error: "RESERVE_FLOOR_REACHED",
+        hotWalletCkb: bal,
+        reserveFloorCkb: CLAIM_RESERVE_FLOOR_CKB,
+        message: "Hot wallet reserve floor reached; L1 payout claims are temporarily paused.",
+      });
+    }
+
+    // Broadcast real L1 payout transaction
+    const { txHash } = await sendPayoutClaim(validated.address, p.payoutCkb, p.id);
+    const claimedAt = new Date().toISOString();
+
+    db.prepare(
+      "INSERT INTO l1_claims (policy_id, payout_address, payout_lock_hash, amount_ckb, tx_hash, claimed_at, is_replay, client_ip) VALUES (?,?,?,?,?,?,?,?)",
+    ).run(p.id, validated.address, validated.lockHash, p.payoutCkb, txHash, claimedAt, p.isReplay ? 1 : 0, clientIp);
+
+    p.claimTxHash = txHash;
+    p.claimedAt = claimedAt;
+    p.payoutAddress = validated.address;
+    p.payoutLockHash = validated.lockHash;
+    savePolicy(p);
+
+    return {
+      ok: true,
+      policyId: p.id,
+      claimTxHash: txHash,
+      explorerUrl: explorerTx(txHash),
+      amountCkb: p.payoutCkb,
+      payoutAddress: validated.address,
+      payoutLockHash: validated.lockHash,
+      claimedAt,
+    };
+  });
+}
+
+function percentile(sorted: number[], p: number): number | null {
+  if (sorted.length === 0) return null;
+  const idx = Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1));
+  return Math.round(sorted[idx] * 10) / 10;
+}
+
+export async function getStats(): Promise<StatsResponse> {
+  const allPolicies = (db.prepare("SELECT data FROM policies").all() as any[]).map((r) => JSON.parse(r.data) as Policy);
+  let livePolicies = 0;
+  let replayPolicies = 0;
+  let paidPolicies = 0;
+  let cancelledPolicies = 0;
+  let activePolicies = 0;
+  let totalSettledCkb = 0;
+  const settleTimes: number[] = [];
+
+  for (const p of allPolicies) {
+    if (p.isReplay) replayPolicies++; else livePolicies++;
+    if (p.status === "PAID") {
+      paidPolicies++;
+      totalSettledCkb += Number(p.payoutCkb ?? 0);
+      if (typeof p.settledInMs === "number" && Number.isFinite(p.settledInMs)) settleTimes.push(p.settledInMs);
+    } else if (p.status === "CANCELLED") {
+      cancelledPolicies++;
+    } else if (p.status === "ACTIVE") {
+      activePolicies++;
+    }
+  }
+  settleTimes.sort((a, b) => a - b);
+
+  const l1ClaimsCount = Number((db.prepare("SELECT COUNT(*) c FROM l1_claims").get() as any).c);
+  const slotRow = db.prepare("SELECT COUNT(*) total, SUM(CASE WHEN policy_id IS NOT NULL THEN 1 ELSE 0 END) used FROM slots").get() as any;
+  const anchorSlotsTotal = Number(slotRow?.total ?? 0);
+  const anchorSlotsUsed = Number(slotRow?.used ?? 0);
+
+  const ch = await payoutChannel().catch(() => null);
+  const insurerLocalCkb = ch ? hexToCkb(ch.local_balance) : null;
+  const hubLocalCkb = ch ? hexToCkb(ch.remote_balance) : null;
+  const channelCapacityCkb = ch
+    ? hexToCkb(ch.local_balance) + hexToCkb(ch.remote_balance) + hexToCkb(ch.offered_tlc_balance) + hexToCkb(ch.received_tlc_balance)
+    : null;
+
+  return {
+    totalPolicies: allPolicies.length,
+    livePolicies,
+    replayPolicies,
+    paidPolicies,
+    cancelledPolicies,
+    activePolicies,
+    totalSettledCkb,
+    l1ClaimsCount,
+    p50SettleMs: percentile(settleTimes, 50),
+    p95SettleMs: percentile(settleTimes, 95),
+    channelCapacityCkb,
+    hubLocalCkb,
+    insurerLocalCkb,
+    anchorSlotsUsed,
+    anchorSlotsTotal,
+  };
 }
 
 /** Background: resolve due policies so no HTLC stays held near its expiry. */
