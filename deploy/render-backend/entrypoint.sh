@@ -152,27 +152,38 @@ log "Starting fnn node-b (RPC 127.0.0.1:8229, P2P 8230)..."
 FNN_B_PID=$!
 
 connect_local_peers() {
-  local node_a_info peer_id addr
-  node_a_info="$(curl -fsS -m 5 -H 'content-type: application/json' \
-    -d '{"id":1,"jsonrpc":"2.0","method":"node_info","params":[{}]}' \
-    http://127.0.0.1:8227 || true)"
-  peer_id="$(printf '%s' "$node_a_info" | node -e '
-    try {
-      const d = JSON.parse(require("fs").readFileSync(0, "utf8"));
-      const addrs = d.result?.addresses || [];
-      const m = addrs.map(a => a.match(/\/p2p\/([^\/]+)$/)).find(Boolean);
-      if (m) console.log(m[1]);
-    } catch {}
-  ')"
-  if [ -n "$peer_id" ]; then
-    addr="/ip4/127.0.0.1/tcp/8228/p2p/$peer_id"
-    log "Linking node-b -> node-a over loopback ($addr)..."
-    curl -fsS -m 10 -H 'content-type: application/json' \
-      -d "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"connect_peer\",\"params\":[{\"address\":\"$addr\",\"save\":true}]}" \
-      http://127.0.0.1:8229 >/dev/null 2>&1 || true
-    sleep 2
+  local info_a chans_b peer_a addr_a resp
+  for attempt in 1 2 3 4 5; do
+    info_a="$(curl -fsS -m 5 -H 'content-type: application/json' \
+      -d '{"id":1,"jsonrpc":"2.0","method":"node_info","params":[{}]}' \
+      http://127.0.0.1:8227 || true)"
+    chans_b="$(curl -fsS -m 5 -H 'content-type: application/json' \
+      -d '{"id":1,"jsonrpc":"2.0","method":"list_channels","params":[{}]}' \
+      http://127.0.0.1:8229 || true)"
+    peer_a="$(node -e '
+      const a = JSON.parse(process.argv[1] || "{}").result || {};
+      const b = JSON.parse(process.argv[2] || "{}").result || {};
+      const fromAddr = (a.addresses || []).map(x => String(x).split("/p2p/")[1]).find(Boolean);
+      const fromChan = (b.channels || []).map(c => c.peer_id).find(Boolean);
+      const pid = a.peer_id || fromAddr || fromChan || "";
+      if (pid) console.log(pid);
+    ' "$info_a" "$chans_b" 2>/dev/null || true)"
+    if [ -n "$peer_a" ]; then
+      break
+    fi
+    sleep 1
+  done
+
+  if [ -n "$peer_a" ]; then
+    addr_a="/ip4/127.0.0.1/tcp/8228/p2p/$peer_a"
+    log "Linking node-b -> node-a over loopback ($addr_a)..."
+    resp="$(curl -fsS -m 10 -H 'content-type: application/json' \
+      -d "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"connect_peer\",\"params\":[{\"address\":\"$addr_a\",\"save\":true}]}" \
+      http://127.0.0.1:8229 2>&1 || true)"
+    log "connect_peer response: $resp"
+    sleep 3
   else
-    log "WARN: Could not extract node-a peer_id for loopback connect_peer"
+    log "WARN: Could not extract node-a peer_id (node_info keys: $(printf '%s' "$info_a" | head -c 240))"
   fi
 }
 
