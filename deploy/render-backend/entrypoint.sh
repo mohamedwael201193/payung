@@ -151,8 +151,34 @@ log "Starting fnn node-b (RPC 127.0.0.1:8229, P2P 8230)..."
 "$FNN_BIN" -c "$NODE_B_DIR/config.yml" -d "$NODE_B_DIR" >> "$NODE_B_DIR/fnn.log" 2>&1 &
 FNN_B_PID=$!
 
+connect_local_peers() {
+  local node_a_info peer_id addr
+  node_a_info="$(curl -fsS -m 5 -H 'content-type: application/json' \
+    -d '{"id":1,"jsonrpc":"2.0","method":"node_info","params":[{}]}' \
+    http://127.0.0.1:8227 || true)"
+  peer_id="$(printf '%s' "$node_a_info" | node -e '
+    try {
+      const d = JSON.parse(require("fs").readFileSync(0, "utf8"));
+      const addrs = d.result?.addresses || [];
+      const m = addrs.map(a => a.match(/\/p2p\/([^\/]+)$/)).find(Boolean);
+      if (m) console.log(m[1]);
+    } catch {}
+  ')"
+  if [ -n "$peer_id" ]; then
+    addr="/ip4/127.0.0.1/tcp/8228/p2p/$peer_id"
+    log "Linking node-b -> node-a over loopback ($addr)..."
+    curl -fsS -m 10 -H 'content-type: application/json' \
+      -d "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"connect_peer\",\"params\":[{\"address\":\"$addr\",\"save\":true}]}" \
+      http://127.0.0.1:8229 >/dev/null 2>&1 || true
+    sleep 2
+  else
+    log "WARN: Could not extract node-a peer_id for loopback connect_peer"
+  fi
+}
+
 wait_for_fnn "node-a" 8227
 wait_for_fnn "node-b" 8229
+connect_local_peers
 
 export HOST="0.0.0.0"
 export PORT="$PORT"
