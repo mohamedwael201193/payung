@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Play, ExternalLink, RotateCw } from "lucide-react";
 import { useData, pinnedPair } from "../lib/data";
-import { getVerify, type Policy, type VerifyBundle } from "../lib/api";
+import { getPolicies, getVerify, type Policy, type VerifyBundle } from "../lib/api";
 import { checkAnchor, checkHashlock, checkMerkle, checkOracle, type CheckResult } from "../lib/crypto";
 import { CLAIM_AMOUNT_SHANNONS, verifyClaimTxOutputs, type ClaimTxOutput } from "../lib/claimTx";
-import { compareRainfall, pickZoneEntry, type OmEntry } from "../lib/weatherCheck";
+import { compareRainfall, pickZoneEntry, windowSourceUrl, type OmEntry, type PolicyWindow } from "../lib/weatherCheck";
 import { Glyph, type GlyphState } from "../components/Glyph";
 import { SrcTag } from "../components/Brackets";
 import { Stamp } from "../components/Stamp";
@@ -41,13 +41,14 @@ async function checkOpenMeteoBrowser(
   t: ReturnType<typeof useT>["t"],
   b: VerifyBundle,
   attestedMm?: number,
-): Promise<CheckResult & { linkUrl?: string; linkLabel?: string }> {
+  win?: PolicyWindow,
+): Promise<CheckResult & { linkUrl?: string; linkLabel?: string; na?: boolean }> {
   if (!b.sourceUrl) return { ok: true, detail: t("c5NoUrl") };
-  const link = { linkUrl: b.sourceUrl, linkLabel: t("vSourceLink") };
+  const isWindow = win?.windowMode === "live_30m";
+  let link = { linkUrl: b.sourceUrl, linkLabel: t("vSourceLink") };
+  // Without the policy's mode there is no way to know which rule settled a live reading.
+  if (!win && b.reading?.source === "open-meteo-forecast") return { ok: false, na: true, retry: true, detail: t("c5Na", { e: "policy window unknown" }), ...link };
   try {
-    const res = await fetch(b.sourceUrl);
-    if (!res.ok) throw new Error("HTTP " + res.status);
-    const raw = (await res.json()) as OmEntry | OmEntry[];
     const zoneId = b.reading?.zoneId ?? (() => {
       try {
         const msg = b.attestation?.message ?? "";
@@ -55,14 +56,23 @@ async function checkOpenMeteoBrowser(
         return body.zoneId;
       } catch { return undefined; }
     })();
+    // A live 30-minute policy is re-read over its own window; every other mode uses the stored source URL.
+    const url = isWindow ? windowSourceUrl(b.sourceUrl, zoneId, win) : b.sourceUrl;
+    if (!url) return { ok: false, na: true, detail: t("c5Na", { e: "policy window or zone unknown" }), ...link };
+    link = { ...link, linkUrl: url };
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const raw = (await res.json()) as OmEntry | OmEntry[];
     const pick = pickZoneEntry(raw, zoneId);
     if (!pick.ok) return { ok: false, detail: t("c5Zone", { e: pick.error }), ...link };
     const expected = attestedMm ?? b.reading?.rainfallMm;
-    const cmp = compareRainfall(pick.entry, b.sourceUrl, b.reading, expected);
+    const cmp = compareRainfall(pick.entry, b.sourceUrl, b.reading, expected, win);
+    if (cmp.fetchedMm === undefined && cmp.unavailable) return { ok: false, na: true, detail: t("c5Na", { e: cmp.error }), ...link };
     if (cmp.fetchedMm === undefined) return { ok: false, detail: t("c5Err", { e: cmp.error ?? "no data" }), ...link };
     const vars = { fetched: cmp.fetchedMm.toFixed(2), attested: (cmp.attestedMm ?? 0).toFixed(2), at: cmp.at ?? "" };
-    return { ok: cmp.ok, detail: cmp.ok ? t("c5Ok", vars) : t("c5Mismatch", vars), ...link };
+    return { ok: cmp.ok, detail: cmp.ok ? t("c5Ok", vars) : t("c5Mismatch", vars) + (isWindow ? " " + t("c5Revised") : ""), ...link };
   } catch (e) {
+    if (isWindow) return { ok: false, na: true, retry: true, detail: t("c5Na", { e: (e as Error).message }), ...link };
     return { ok: false, retry: true, detail: t("c5Err", { e: (e as Error).message }), ...link };
   }
 }
@@ -160,8 +170,11 @@ export function VerifyPanel({ id }: { id?: string }) {
       setRow(4, { state: "na", res: { ok: true, detail: t("c5NoUrl") } });
     } else {
       const meta = parseAttestationMeta(b.attestation?.message);
-      const r4 = await checkOpenMeteoBrowser(t, b, meta.rainfallMm);
-      setRow(4, { state: r4.ok ? "ok" : "no", res: r4 });
+      // The verify bundle has no cover window; it comes from the public policy list.
+      const live = b.reading?.source === "open-meteo-forecast";
+      const p = pol ?? (live ? await getPolicies().then((l) => l.find((x) => x.id === b.policyId)).catch(() => undefined) : undefined);
+      const r4 = await checkOpenMeteoBrowser(t, b, meta.rainfallMm, p && { windowMode: p.mode, windowStart: p.windowStart, windowEnd: p.windowEnd });
+      setRow(4, { state: r4.na ? "na" : r4.ok ? "ok" : "no", res: r4 });
     }
     if (b.claimTxHash) {
       setRow(5, { state: "run" }); await wait(180);

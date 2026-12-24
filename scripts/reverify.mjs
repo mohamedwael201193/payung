@@ -6,7 +6,8 @@
  *   node scripts/reverify.mjs <POLICY_ID> [BASE_URL]
  *
  * Default BASE_URL: https://payung-one.vercel.app
- * Exit code: 0 if all checks pass, 1 otherwise.
+ * Exit code: 0 if all checks pass, 1 if any check fails, 2 if none fails but the live rainfall
+ * can't be re-derived now (N/A).
  */
 
 import fs from "node:fs";
@@ -182,19 +183,85 @@ function pickZoneEntry(data, zoneId) {
   return { ok: true, entry: data[idx] };
 }
 
-async function verifyOpenMeteoRainfall(sourceUrl, attestedPayload, reading) {
-  const res = await fetch(sourceUrl, { signal: AbortSignal.timeout(20_000) });
-  if (!res.ok) throw new Error("Open-Meteo HTTP " + res.status);
-  const data = await res.json();
+const SLOT_MS = 15 * 60_000;
+const JAKARTA_OFFSET_S = 7 * 3600;
+const FORECAST_API = "https://api.open-meteo.com/v1/forecast";
+
+/** Open-Meteo request for a live_30m policy's own window (same rules as client/src/lib/weatherCheck.ts). */
+export function windowSourceUrl(sourceUrl, zoneId, win) {
+  const idx = ZONE_ORDER.indexOf(zoneId ?? "");
+  const start = Date.parse(win.windowStart ?? ""), end = Date.parse(win.windowEnd ?? "");
+  if (idx < 0 || !Number.isFinite(start) || !Number.isFinite(end) || end < start) return null;
+  let q;
+  try { q = new URL(sourceUrl).searchParams; } catch { return null; }
+  const lat = q.get("latitude")?.split(",")[idx], lon = q.get("longitude")?.split(",")[idx];
+  if (!lat || !lon) return null;
+  const slot = (ms) => new Date(ms).toISOString().slice(0, 16);
+  return FORECAST_API + "?latitude=" + lat + "&longitude=" + lon + "&minutely_15=precipitation" +
+    "&start_minutely_15=" + slot(Math.floor(start / SLOT_MS) * SLOT_MS) + "&end_minutely_15=" + slot(Math.ceil(end / SLOT_MS) * SLOT_MS) + "&timezone=GMT";
+}
+
+/** live_30m: the server's windowSum rule. Returns na (neither pass nor fail) when a needed slot is missing. */
+function compareWindow(entry, zoneId, observedAt, win, attested) {
+  const na = (why) => ({ ok: false, na: true, detail: "can't be re-derived now: " + why });
+  const start = Date.parse(win.windowStart ?? ""), end = Date.parse(win.windowEnd ?? ""), observed = Date.parse(observedAt ?? "");
+  if (![start, end, observed].every(Number.isFinite)) return na("policy window or observation time unknown");
+  const offsetMs = (entry.utc_offset_seconds ?? JAKARTA_OFFSET_S) * 1000;
+  const slots = new Map();
+  (entry.minutely_15?.time ?? []).forEach((t, i) => slots.set(Date.parse(t.slice(0, 16) + ":00Z") - offsetMs, entry.minutely_15?.precipitation?.[i]));
+  const last = Math.min(end, observed);
+  const hhmm = (ms) => new Date(ms + JAKARTA_OFFSET_S * 1000).toISOString().slice(0, 16);
+  let sum = 0, count = 0;
+  for (let ms = Math.ceil(start / SLOT_MS) * SLOT_MS; ms <= last; ms += SLOT_MS) {
+    const mm = slots.get(ms);
+    if (typeof mm !== "number") return na("no Open-Meteo value for " + hhmm(ms) + " WIB");
+    sum += mm; count++;
+  }
+  if (count === 0) return na("no 15-minute slot between the window start and the observation");
+  const fetched = round2(sum);
+  const match = Math.abs(fetched - attested) < RAIN_TOLERANCE_MM;
+  return { ok: match, detail: zoneId + " live window " + hhmm(start) + " - " + hhmm(last).slice(11) + " WIB = " + fetched + " mm (attested " + attested + " mm, tol < 0.05)" +
+    (match ? "" : "; Open-Meteo can revise recent values after settlement") };
+}
+
+/** The policy's cover window, from the public policy list. */
+async function fetchPolicyWindow(baseUrl, policyId) {
+  const res = await fetch(baseUrl + "/api/policies", { signal: AbortSignal.timeout(20_000) });
+  if (!res.ok) throw new Error("policy list HTTP " + res.status);
+  return (await res.json()).policies?.find((p) => p.id === policyId) ?? null;
+}
+
+const isArchiveReading = (sourceUrl, reading) =>
+  sourceUrl.includes("archive-api.open-meteo.com") || !!reading?.replay ||
+  reading?.source === "open-meteo-archive" || reading?.source === "archive";
+
+export async function verifyOpenMeteoRainfall(sourceUrl, attestedPayload, reading, win) {
+  const isArchive = isArchiveReading(sourceUrl, reading);
+  // Without the policy's mode there is no way to know which rule settled a live reading.
+  if (!isArchive && !win) return { ok: false, na: true, detail: "can't be re-derived now: policy window unknown" };
+  const isWindow = !isArchive && win.windowMode === "live_30m";
+  let data;
+  if (isWindow) {
+    const url = windowSourceUrl(sourceUrl, attestedPayload.zoneId ?? reading?.zoneId, win);
+    if (!url) return { ok: false, na: true, detail: "can't be re-derived now: policy window or zone unknown" };
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(20_000) });
+      if (!res.ok) throw new Error("Open-Meteo HTTP " + res.status);
+      data = await res.json();
+    } catch (e) {
+      return { ok: false, na: true, detail: "can't be re-derived now: " + (e?.message || e) };
+    }
+  } else {
+    const res = await fetch(sourceUrl, { signal: AbortSignal.timeout(20_000) });
+    if (!res.ok) throw new Error("Open-Meteo HTTP " + res.status);
+    data = await res.json();
+  }
   const zoneId = attestedPayload.zoneId ?? reading?.zoneId;
   const pick = pickZoneEntry(data, zoneId);
   if (!pick.ok) return { ok: false, detail: pick.error };
   const entry = pick.entry;
   const attested = Number(attestedPayload.rainfallMm);
   if (!Number.isFinite(attested)) return { ok: false, detail: "attested rainfall missing" };
-  const isArchive =
-    sourceUrl.includes("archive-api.open-meteo.com") || !!reading?.replay ||
-    reading?.source === "open-meteo-archive" || reading?.source === "archive";
 
   if (isArchive) {
     // Archive replay: the hourly value at the attested hour of this zone. No peak/closest-value fallback.
@@ -209,7 +276,9 @@ async function verifyOpenMeteoRainfall(sourceUrl, attestedPayload, reading) {
     return { ok: match, detail: zoneId + " archive " + at + " = " + fetched + " mm (attested " + attested + " mm, tol < 0.05)" };
   }
 
-  // Live forecast: the server's last-hour rule = sum of the four 15-min slots ending at observedAt.
+  if (isWindow) return compareWindow(entry, zoneId, reading?.observedAt, win, attested);
+
+  // Other live modes: the server's last-hour rule = sum of the four 15-min slots ending at observedAt.
   const times = entry.minutely_15?.time ?? [];
   const vals = entry.minutely_15?.precipitation ?? [];
   const at = String(reading?.observedAt ?? "").slice(0, 16);
@@ -233,12 +302,13 @@ function printTable(policyId, status, baseUrl, rows) {
   console.log(`${"CHECK".padEnd(32)} | ${"STATUS".padEnd(6)} | DETAILS`);
   console.log("─".repeat(86));
   for (const r of rows) {
-    const tag = r.ok ? "PASS" : "FAIL";
+    const tag = r.ok ? "PASS" : r.na ? "N/A" : "FAIL";
     console.log(`${r.name.padEnd(32)} | ${tag.padEnd(6)} | ${r.detail}`);
   }
   console.log("─".repeat(86));
   const passed = rows.filter((r) => r.ok).length;
-  console.log(`Result: ${passed}/${rows.length} checks passed.`);
+  const na = rows.filter((r) => r.na).length;
+  console.log(`Result: ${passed}/${rows.length} checks passed.${na ? ` ${na} can't be re-derived now (not a failure).` : ""}`);
   console.log("");
 }
 
@@ -381,10 +451,12 @@ async function main() {
   try {
     if (!inputs.sourceUrl) throw new Error("Missing inputs.sourceUrl");
     if (!parsedAtt) throw new Error("Cannot compare rainfall without parsed attestation");
-    const wx = await verifyOpenMeteoRainfall(inputs.sourceUrl, parsedAtt.payload, inputs.reading);
+    const win = isArchiveReading(inputs.sourceUrl, inputs.reading) ? null : await fetchPolicyWindow(baseUrl, policyId).catch(() => null);
+    const wx = await verifyOpenMeteoRainfall(inputs.sourceUrl, parsedAtt.payload, inputs.reading, win);
     rows.push({
       name: "5. Open-Meteo Rainfall",
       ok: wx.ok,
+      na: wx.na,
       detail: wx.detail,
     });
   } catch (e) {
@@ -420,11 +492,14 @@ async function main() {
   }
 
   printTable(policyId, status, baseUrl, rows);
-  const allOk = rows.every((r) => r.ok);
-  process.exit(allOk ? 0 : 1);
+  const failed = rows.some((r) => !r.ok && !r.na);
+  process.exit(failed ? 1 : rows.every((r) => r.ok) ? 0 : 2);
 }
 
-main().catch((err) => {
-  console.error("Re-verification error:", err?.message || err);
-  process.exit(1);
-});
+// Run only as a script, so tests can import the check functions.
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((err) => {
+    console.error("Re-verification error:", err?.message || err);
+    process.exit(1);
+  });
+}

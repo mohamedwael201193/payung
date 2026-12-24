@@ -7,7 +7,7 @@
   <a href="https://youtu.be/5xK6Edp8-M0"><img src="https://img.shields.io/badge/Demo_Video-Watch_on_YouTube-DC2626?style=for-the-badge&labelColor=092056&logo=youtube&logoColor=white" alt="Demo video on YouTube"></a>
   <a href="https://payung-backend-mezx.onrender.com/api/health"><img src="https://img.shields.io/badge/Backend-Render_Starter_24%2F7-2563EB?style=for-the-badge&labelColor=092056" alt="Backend on Render Starter, 24/7"></a>
   <a href="https://payung-one.vercel.app/#/app/inspector"><img src="https://img.shields.io/badge/Fiber-fnn_v0.11.0--rc2-1D4ED8?style=for-the-badge&labelColor=092056" alt="Fiber fnn v0.11.0-rc2"></a>
-  <a href="#proof-table--evidence"><img src="https://img.shields.io/badge/Tests-81%2F81_passing-059669?style=for-the-badge&labelColor=092056" alt="81 of 81 tests passing"></a>
+  <a href="#proof-table--evidence"><img src="https://img.shields.io/badge/Tests-90%2F90_passing-059669?style=for-the-badge&labelColor=092056" alt="90 of 90 tests passing"></a>
   <a href="#5--six-checks-anyone-can-run"><img src="https://img.shields.io/badge/CLI_Verifier-6%2F6_checks-059669?style=for-the-badge&labelColor=092056" alt="CLI verifier 6 of 6 checks"></a>
   <img src="https://img.shields.io/badge/License-MIT-475569?style=for-the-badge&labelColor=092056" alt="MIT license">
 </p>
@@ -153,7 +153,7 @@ The first five checks apply to every resolved policy; the sixth appears once the
 | 2 | 64-leaf Merkle proof | `leaf = sha256(0x00 || paymentHash)` folds through `node = sha256(0x01 || left || right)` to the anchored root |
 | 3 | CKB L1 PYG1 cell | Anchor cell fetched live from CKB testnet RPC starts with `PYG1`, holds this root and the oracle Ed25519 key, and its block time is earlier than the policy lock time |
 | 4 | Ed25519 `PAYUNG-ATTEST-v2` | Signature verifies against the key in the anchor cell; the signed message names this policy, payment hash and outcome, and the signed `payoutLockHash` equals the lock bound to the policy |
-| 5 | Open-Meteo re-fetch | The verifier fetches the policy's Open-Meteo URL itself, selects this policy's zone, and requires rainfall at the attested hour to match within 0.05 mm |
+| 5 | Open-Meteo re-fetch | The verifier fetches the policy's Open-Meteo URL itself, selects this policy's zone, and requires the rainfall to match within 0.05 mm: the attested hour for archive replays, the policy's own 30-minute window for live cover. If Open-Meteo no longer returns that window, the check reads as not re-derivable, neither pass nor fail |
 | 6 | CKB L1 claim output | Claim transaction is committed, and an output is locked to the signed `payoutLockHash` with capacity of at least 65 CKB |
 
 Anchor cell data layout (output 0, 76 bytes): `"PYG1"` (4) \|\| epochId u64 big-endian (8) \|\| merkleRoot (32) \|\| oracle Ed25519 pubkey (32).
@@ -259,7 +259,7 @@ The soundness tests use the real claim transactions of PYG-0C3BED9D and PYG-A440
 | PYG-A44042F6 L1 claim, 65 CKB | Check 6 | [0xa8b7aaf0…87c8f5](https://testnet.explorer.nervos.org/transaction/0xa8b7aaf049f2551db0740a304017060e8585f68e368aa5c7e21ed4718a87c8f5) · block 23,422,163 |
 | PYG-0D4B133C L1 claim | Explorer | [0xba3b5d19…e5c896](https://testnet.explorer.nervos.org/transaction/0xba3b5d198a99c89b849cae986f7e1548d6fce43a809faa212cb7211056e5c896) · block 23,422,159 |
 | Settlement latency p50 29.2 ms / p95 29.9 ms | [`GET /api/stats`](https://payung-one.vercel.app/api/stats) | Live stats endpoint |
-| 81/81 Vitest tests pass | `cd server && npx vitest run` | [`server/test/`](server/test) · [CI workflow](.github/workflows/ci.yml) |
+| 90/90 Vitest tests pass | `cd server && npx vitest run` | [`server/test/`](server/test) · [CI workflow](.github/workflows/ci.yml) |
 | 6/6 independent checks | `node scripts/reverify.mjs PYG-0C3BED9D` | [`scripts/reverify.mjs`](scripts/reverify.mjs) |
 
 <details>
@@ -299,7 +299,7 @@ Result: 6/6 checks passed.
 
 ```text
  Test Files  6 passed (6)
-      Tests  81 passed (81)
+      Tests  90 passed (90)
 ```
 
 The suite in `server/test/` covers pricing and weather rules, the Merkle/`PYG1` anchor layout, `PAYUNG-ATTEST-v1`/`v2` signatures, database durability across restarts, policy and claim security (including claim rate limits), and verifier soundness. GitHub Actions runs the server typecheck, the Vitest suite, the client production build and a syntax check of `scripts/reverify.mjs` on every push and pull request.
@@ -405,7 +405,7 @@ flowchart LR
 
 - `client/` — React 19 + Vite app: landing, cover flow, verify panel, inspector, vault; JoyID via `@joyid/ckb`.
 - `server/` — Fastify API, policy engine, oracle anchoring, CKB transactions, Fiber JSON-RPC client, SQLite.
-- `server/test/` — 81 Vitest tests.
+- `server/test/` — 90 Vitest tests.
 - `shared/` — shared TypeScript types.
 - `scripts/reverify.mjs` — standalone six-check verifier.
 - `deploy/render-backend/` — Dockerfile, entrypoint and Render blueprint for the backend with both fnn nodes.
@@ -431,7 +431,7 @@ flowchart LR
 | Functional completeness | [Cover flow](https://payung-one.vercel.app/#/app) · [Flagship live run](#flagship-live-run--adversarial-refusal) · [Proof table](#proof-table--evidence) |
 | User flow and experience | [Tour of the product](#tour-of-the-product) · five-step cover flow with no wallet required |
 | Relevance to Fiber Network and CKB | [How it works](#how-it-works) · hold invoices, `settle_invoice` / `cancel_invoice`, CKB L1 anchor and claims · [Inspector](https://payung-one.vercel.app/#/app/inspector) |
-| Technical soundness | [Six checks](#5--six-checks-anyone-can-run) · [Trust & security model](#trust--security-model) · 81/81 tests |
+| Technical soundness | [Six checks](#5--six-checks-anyone-can-run) · [Trust & security model](#trust--security-model) · 90/90 tests |
 | User friendliness | No-wallet instant mode, JoyID address fill, English / Indonesian UI, mobile layout |
 | Market viability | [Live rain matrix](https://payung-one.vercel.app/#zones) with per-zone pricing · [Roadmap](#roadmap) |
 | Documentation quality | This README, the [deployment notes](deploy/render-backend/README.md), and the CLI verifier |
