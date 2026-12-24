@@ -236,7 +236,10 @@ The soundness tests use the real claim transactions of PYG-0C3BED9D and PYG-A440
 
 ### Not proven live
 
-- A live (non-replay) payout triggered by real rain inside a live 30-minute window.
+A live (non-replay) payout happened for the first time on 24 December 2026, on a policy we bought ourselves: [PYG-FFC04271](https://payung-one.vercel.app/#/app/verify/PYG-FFC04271), South Jakarta, 2.16 mm of rain in Open-Meteo data, 65 testnet CKB settled in 6.6 ms. Open-Meteo later revised that window to 3.86 mm, so its rainfall re-check now shows a mismatch.
+
+Still not proven live:
+
 - Rider-controlled, non-custodial Fiber wallets.
 - Post-quantum signatures inside the Fiber channel itself; SPHINCS+ is used only for the optional L1 vault lock.
 
