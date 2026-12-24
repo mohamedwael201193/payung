@@ -93,7 +93,7 @@ export function HairlineDualProofFigure() {
           <rect x="42" y="146" width="248" height="60" rx="6" fill="#FFFFFF" stroke="#2563EB" strokeWidth="1.2" />
           <text x="54" y="165" className="hl-mono-strong">64 Leaves + Ed25519 Pubkey</text>
           <text x="54" y="181" className="hl-mono-xs" fill="#2563EB">TX {short(RECORDED.oracleAnchorTx, 6)}</text>
-          <text x="54" y="196" className="hl-mono-xs">Epoch 1 · 4/4 Browser Checks</text>
+          <text x="54" y="196" className="hl-mono-xs">Epoch 1 · 6/6 Browser Checks</text>
         </g>
 
         {/* RIGHT COLUMN: NIST SLH-DSA Quantum Reserve Vault */}
